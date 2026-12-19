@@ -80,8 +80,10 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
     if(control)card.visibility='queued'
     else delete card.visibility
   }
-  function submit({seat,title,quote,receipt,scope,round,players,action,reference},send){
+  function submit({seat,ticket,title,quote,receipt,scope,round,players,action,reference},send){
     if(!Number.isInteger(seat)||seat<0||seat>=db.keys.length)return send(400)
+    // The seat may have been reissued while an old envelope was opening.
+    if(receipt&&db.reissued?.[seat]&&ticket!==db.reissued[seat].ticket)return send(400)
     if(receipt&&db.receipts?.includes(receipt))return send(409)
     if(receipt&&action!=='pause'&&scope===db.scope&&(round!==db.round||players!==db.keys.length))return send(412)
     const next=structuredClone(db)
@@ -173,7 +175,7 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       if(!input || typeof input!=='object'||Array.isArray(input))return send(400)
       if(guest&&!party.active(guest))return send(403)
       if(manage)return await party.route(url.slice('/api/party/'.length),input,send)
-      if(seat>=0&&(seat>=db.keys.length||!guest&&db.keys[seat]!==key))return send(403)
+      if(seat>=0&&(seat>=db.keys.length||(guest?guest.tokens:db.keys)[seat]!==key))return send(403)
       if(url==='/api/share'&&seat>=0)return submit({seat,title:input.title,quote:input.quote,scope:input.scope},send)
       // No awaits after taking the snapshot. One server process per directory.
       const next=structuredClone(db)
@@ -226,6 +228,22 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
   function reserve(i){
     if(i>=(db.reserved??db.keys.length))save({...db,reserved:i+1})
   }
+  function reissue(seat,previous){
+    if(previous!==(db.reissued?.[seat]?.revision??0))return false
+    const next=structuredClone(db)
+    next.keys[seat]=id()
+    // Persist the desk key and the override for the mailbox ticket atomically.
+    next.reissued??={}
+    next.reissued[seat]={revision:previous+1,ticket:id()}
+    next.reserved=Math.max(next.reserved??next.keys.length,seat+1)
+    for(const card of next.cards)if(card.owner===seat){
+      if(!card.visibility)next.guard=id()
+      if(card.visibility!=='quiet')card.visibility='ask'
+      card.version=id()
+    }
+    save(next)
+    return true
+  }
   function resize(n,renew=false){
     if(n<minimum())return false
     if(n===db.keys.length&&!renew)return true
@@ -241,7 +259,7 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       scope:id(),round:wasInUse?db.round+1:db.round,guard:id()})
     return true
   }
-  const party=control?invitations({...control,dir,host:db.host,capacity:names.length,minimum,reserve,resize,prepare,receive:submit,read:()=>db,handle}):null
+  const party=control?invitations({...control,dir,host:db.host,capacity:names.length,minimum,reserve,resize,reissue,prepare,receive:submit,read:()=>db,handle}):null
   const server=http.createServer((req,res)=>handle(req,res))
   if(party)server.on('close',party.stop)
   let base

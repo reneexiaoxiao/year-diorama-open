@@ -54,10 +54,17 @@
       <textarea id="message" autocomplete="off" spellcheck="false" placeholder="粘贴完整回信，以 R2. 或 R1. 开头"></textarea>
       <div class="actions"><button id="submit" class="hot">导入这封回信</button></div>
     </div>
+    <button id="replace" hidden>邀请发错了？换个入口</button>
     <textarea id="manual" readonly hidden aria-label="请手动复制邀请"></textarea>
     <p id="notice" role="status"></p>
   </section>
 </main>
+<dialog id="reissue" aria-labelledby="reissueTitle">
+  <h2 id="reissueTitle"></h2>
+  <p>这个座位的旧链接、二维码、邀请文件和未导入的旧回信将失效。已经交的牌会先收起，其他朋友不受影响。</p>
+  <p class="fine">已经看过或保存的内容无法追回。新入口能看到原来的手记，请只发给原来的朋友。换人请另开一场。</p>
+  <div class="actions"><button id="leave">保留原入口</button><button id="rotate" class="hot">作废并换新</button></div>
+</dialog>
 <dialog id="change" aria-labelledby="changeTitle">
   <h2 id="changeTitle"></h2>
   <p>先收起原来所有的牌，包括已经讲过的。请告诉朋友现在谁在听，等他们自己选好，再统一备牌。</p>
