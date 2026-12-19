@@ -16,7 +16,11 @@
     <div class="countLabel"><strong>选一座岛发邀请</strong><span id="submitted"></span></div>
     <div id="seats" aria-label="选择朋友的岛"></div>
     <div class="bottom"><span id="total"></span><button id="refresh">刷新牌数</button></div>
-    <p id="ranks"></p>
+    <div class="batch">
+      <button id="prepare">统一备牌</button>
+      <button id="audience">有人来旁听</button>
+    </div>
+    <p id="batchInfo" role="status"></p>
     <button id="table">打开主持牌桌　↗</button>
     <p class="privacy">投屏只展示牌桌。故事和入口以明文保存在这台电脑上。</p>
   </section>
@@ -45,13 +49,25 @@
     </div>
     <div id="receivePanel" hidden>
       <h2>收这一场的回信</h2>
-      <p>每次粘贴一封，自动归到寄信人的岛上。导入后请在主持牌桌同步。</p>
+      <p>每次粘贴一封。收齐再统一备牌，收信时不显示牌号。朋友发来的收起请求请马上导入。</p>
       <label for="message">加密回信</label>
-      <textarea id="message" autocomplete="off" spellcheck="false" placeholder="粘贴以 R1. 开头的完整回信"></textarea>
+      <textarea id="message" autocomplete="off" spellcheck="false" placeholder="粘贴完整回信，以 R2. 或 R1. 开头"></textarea>
       <div class="actions"><button id="submit" class="hot">导入这封回信</button></div>
     </div>
     <textarea id="manual" readonly hidden aria-label="请手动复制邀请"></textarea>
     <p id="notice" role="status"></p>
   </section>
 </main>
+<dialog id="change" aria-labelledby="changeTitle">
+  <h2 id="changeTitle"></h2>
+  <p>先收起原来所有的牌，包括已经讲过的。请告诉朋友现在谁在听，等他们自己选好，再统一备牌。</p>
+  <p class="fine">同网的朋友请刷新手记。异地请重发各自的新邀请。别把旧座位转给别人。</p>
+  <div class="actions"><button id="cancel">取消</button><button id="renew" class="hot">收起并重新确认</button></div>
+</dialog>
+<dialog id="cards" aria-labelledby="cardsTitle">
+  <h2 id="cardsTitle">取出这些牌</h2>
+  <p id="ranks"></p>
+  <p class="fine" id="collect"></p>
+  <div class="actions"><button id="done" class="hot">收好清单</button></div>
+</dialog>
 </body></html>

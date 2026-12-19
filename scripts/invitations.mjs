@@ -51,18 +51,21 @@ function mailbox(dir,capacity){
   const rsa={name:'RSA-OAEP',hash:'SHA-256'}
   const {subtle}=webcrypto
   return {
-    invite:(i,tag)=>'I1.'+tag+'.'+(i+1)+'.'+tickets[i]+'.'+publicKey,
+    invite:(i,tag,{keys,round,scope})=>['I2',tag,i+1,tickets[i],publicKey,keys.length,round,scope].join('.'),
     async open(reply){
-      if(typeof reply!=='string'||reply.length>4096||!/^R1\.[\w-]{342}\.[\w-]{16}\.[\w-]+$/.test(reply))return
+      if(typeof reply!=='string'||reply.length>4096||!/^R[12]\.[\w-]{342}\.[\w-]{16}\.[\w-]+$/.test(reply))return
       try{
         const [,wrapped,iv,payload]=reply.split('.').map(s=>Buffer.from(s,'base64url'))
         const pk=await subtle.importKey('jwk',secret,rsa,false,['unwrapKey'])
         const aes=await subtle.unwrapKey('raw',wrapped,pk,rsa,'AES-GCM',false,['decrypt'])
         const data=await subtle.decrypt({name:'AES-GCM',iv},aes,payload)
-        const {ticket,title,quote}=JSON.parse(Buffer.from(data).toString())
+        const {ticket,title,quote,scope,round,players,action,reference}=JSON.parse(Buffer.from(data).toString())
         const seat=tickets.indexOf(ticket)
         if(seat<0)return
-        return {seat,title,quote,receipt:createHash('sha256').update(payload).digest('hex')}
+        const v2=reply.startsWith('R2.')
+        if(v2&&(!Number.isInteger(players)||!Number.isInteger(round)||typeof scope!=='string'||!/^[\w-]{32}$/.test(scope)))return
+        if(!v2&&(scope!==undefined||action!==undefined))return
+        return {seat,title,quote,scope,round,players,action,reference,receipt:createHash('sha256').update(payload).digest('hex')}
       }catch{return}
     }
   }
@@ -70,7 +73,7 @@ function mailbox(dir,capacity){
 
 // All controls live on the organizer's loopback server. The Wi-Fi server gets only
 // temporary seat tokens, never the host/admin token or the persistent seat tokens.
-export function invitations({dir,host,capacity,minimum,reserve,resize,receive,read,handle,getAddresses=addresses,letterPage=''}){
+export function invitations({dir,host,capacity,minimum,reserve,resize,prepare,receive,read,handle,getAddresses=addresses,letterPage=''}){
   const admin=key()
   const tag=createHash('sha256').update(read().edition).digest('hex').slice(0,8).toUpperCase()
   let lan=null,pending=false,box
@@ -95,17 +98,29 @@ export function invitations({dir,host,capacity,minimum,reserve,resize,receive,re
     }finally{pending=false}
   }
   function status(){
-    const {aliases,cards}=read()
-    return {tag,aliases,minimum:minimum(),capacity,addresses:getAddresses(),expires:lan?.expires||0,
+    const {aliases,cards,scope,round}=read()
+    return {tag,aliases,scope,round,minimum:minimum(),capacity,addresses:getAddresses(),expires:lan?.expires||0,
       counts:aliases.map((_,i)=>cards.filter(c=>c.owner===i).length),
-      used:cards.filter(c=>c.title).map(c=>c.suit+c.rank)}
+      queued:cards.filter(c=>c.visibility==='queued').length,
+      active:cards.filter(c=>c.title&&!c.visibility).length}
   }
   async function route(path,input,send){
     const i=input.index
     if(path==='status')return send(200,status())
+    if(path==='prepare'){
+      const used=prepare(input.scope,input.listOnly===true)
+      return used?send(200,{...status(),used}):send(412)
+    }
+    if(path==='audience'){
+      if(input.scope!==read().scope)return send(412)
+      resize(read().keys.length,true)
+      return send(200,status())
+    }
     if(path==='players'){
       if(!Number.isInteger(input.count)||input.count<2||input.count>capacity)return send(400)
-      if(input.previous!==read().keys.length||!resize(input.count))return send(409)
+      if(input.previous!==read().keys.length||input.count<minimum())return send(409)
+      if(input.count!==input.previous&&read().cards.some(c=>c.title)&&input.scope!==read().scope)return send(412)
+      if(!resize(input.count))return send(409)
       return send(200,status())
     }
     if(path==='table')return send(200,{href:'/islands.html#'+host})
@@ -129,7 +144,7 @@ export function invitations({dir,host,capacity,minimum,reserve,resize,receive,re
       const href=lan.base+'/#'+lan.tokens[i]
       return send(200,{href,qr:matrix(href)})
     }
-    const invitation=(box??=mailbox(dir,capacity)).invite(i,tag)
+    const invitation=(box??=mailbox(dir,capacity)).invite(i,tag,read())
     if(path==='letter')return send(200,{html:invitePage(invitation)})
     if(path==='invite'){
       const href=letterPage+'#'+invitation

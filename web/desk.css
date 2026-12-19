@@ -65,3 +65,19 @@ dialog p{overflow-wrap:anywhere;white-space:pre-wrap;max-height:30vh;overflow:au
 .actions,.ticket{flex-wrap:wrap}
 dialog{max-height:90dvh;overflow-y:auto}
 @media(max-width:520px){dialog{padding:20px}.options button{min-height:40px}.desk{padding:18px}header span{max-width:48%;text-align:right;letter-spacing:0}.actions{gap:7px}.actions button{font-size:14px}.meta{align-items:flex-start}}
+.desk>.top{flex-wrap:wrap}#jump{margin-left:auto;color:#fff5d9;background:#15535a}#jump:hover{background:#0b343d}
+@media(max-width:480px){.desk>.top:has(#jump:not([hidden])){gap:6px}.desk>.top:has(#jump:not([hidden]))>span{font-size:14px;letter-spacing:0}.desk>.top:has(#jump:not([hidden])) button{padding:8px;font-size:13px}}
+#manage{border-top:1px solid #c8a771;margin-top:24px;padding-top:18px}
+#sent{font-size:.88em;display:block;margin:18px auto 0;color:#6c482d}
+#audience,.fine{font-size:14px;color:#744224;line-height:1.65}
+#audience:empty{display:none}
+.ticket{align-items:baseline;gap:6px 12px}
+.ticket span{color:#80512d;font-size:14px}
+.ticket>div{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.ticket button{padding:8px;border-radius:12px;min-height:40px;font-size:14px}
+.ticket .pause{background:#e7cfaa80;color:#633616}
+.ticket .allow{background:#15535a;color:#fff5d9}
+.ticket.waiting{border-top:2px solid #ba853c}
+#original{height:88px;font-size:14px}
+@media(max-width:520px){.ticket>div{flex:1 0 100%}.ticket button{flex:1;padding:7px 4px}}
+@media(max-width:380px){.ticket button{font-size:13px}.ticket.waiting>div button:last-child{flex-basis:100%}}

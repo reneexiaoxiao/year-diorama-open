@@ -26,22 +26,28 @@ function showPlayers(){
     el.setAttribute('aria-pressed',String(count===n))
     el.disabled=count<info.minimum
   }
-  $('limit').textContent=info.minimum>2?'前 '+info.minimum+' 个座位已保留，已有邀请仍然有效。':''
+  $('limit').textContent=info.minimum>2?'前 '+info.minimum+' 个座位已保留。请勿把同一座位发给不同的人。':''
 }
 function held(i){
   if(i+1>info.minimum){info.minimum=i+1;showPlayers()}
 }
-async function setPlayers(count){
-  if(count===info.aliases.length||$('players').getAttribute('aria-busy')==='true')return
+async function setPlayers(count,renew=false,confirmed=false){
+  if((!renew&&count===info.aliases.length)||$('players').getAttribute('aria-busy')==='true')return
+  if(!confirmed&&(renew||info.counts.some(Boolean))){
+    $('changeTitle').textContent=renew?'多了听故事的人？':'这桌改成 '+count+' 人？'
+    $('renew').onclick=()=>{$('change').close();setPlayers(count,renew,true)}
+    $('change').showModal()
+    return
+  }
   $('players').setAttribute('aria-busy','true')
   let message=''
   try{
-    info=await post('players',{count,previous:info.aliases.length})
-    message='已留 '+count+' 个座位。已打开的牌桌请点「同步牌桌」。'
+    info=await post(renew?'audience':'players',{count,previous:info.aliases.length,scope:confirmed?info.scope:undefined})
+    message=confirmed?'已收起。请确认投屏已更新，再让新朋友加入。':'已留 '+count+' 个座位。之前发过的异地邀请请重新发送。'
   }catch{
     try{
       info=await post('status')
-      message='座位有变动，已刷新。请核对人数。'
+      message='人数或来信有变动。请核对后再选。'
     }catch{message='人数未确认，请刷新组局台。'}
   }finally{
     $('players').setAttribute('aria-busy','false')
@@ -64,8 +70,10 @@ function render(){
     }
     return el
   }))
-  $('total').textContent='已收 '+info.used.length+' / 52 张故事牌'
-  $('ranks').textContent=info.used.length?'取出这些牌　'+info.used.join('　'):''
+  $('total').textContent='已收 '+info.counts.reduce((a,b)=>a+b,0)+' / 52 张故事牌'
+  $('prepare').disabled=!info.queued&&!info.active
+  $('prepare').textContent=info.queued?'统一备牌 · '+info.queued+' 张待上桌':'查看取牌清单'
+  $('batchInfo').textContent='第 '+info.round+' 轮　·　'+info.active+' 张在桌上。'+(info.queued?'收齐再备牌，减少被猜出的机会。':'')
   for(const key of ['remote','wifi','receive']){
     $(key).setAttribute('aria-pressed',String(tab===key))
     $(key+'Panel').hidden=tab!==key
@@ -108,6 +116,21 @@ async function openHere(action){
 }
 for(const key of ['remote','wifi','receive'])$(key).onclick=()=>{tab=key;render()}
 $('refresh').onclick=()=>manage('status')
+$('audience').onclick=()=>setPlayers(info.aliases.length,true)
+$('cancel').onclick=()=>$('change').close()
+$('done').onclick=()=>$('cards').close()
+$('cards').onclose=()=>$('ranks').textContent=''
+$('prepare').onclick=async()=>{
+  $('prepare').disabled=true
+  try{
+    const {used,...status}=await post('prepare',{scope:info.scope,listOnly:!info.queued})
+    info=status;render()
+    $('cardsTitle').textContent=used.length?'取出这 '+used.length+' 张牌':'暂时没有可上的牌'
+    $('ranks').textContent=used.join('　')
+    $('collect').textContent='只取清单上的牌。有人改主意时，以牌桌能选的牌为准。'
+    $('cards').showModal()
+  }catch{await manage('status');notice('牌数或听众有变化。请刷新后重新备牌。')}
+}
 $('stop').onclick=()=>manage('stop')
 $('copyWifi').onclick=()=>copy(wifiLink,info.aliases[index])
 $('table').onclick=()=>openHere('table')
@@ -136,15 +159,21 @@ $('html').onclick=async()=>{
 }
 $('submit').onclick=async()=>{
   const reply=$('message').value.replace(/\s/g,'')
-  if(!reply.startsWith('R1.'))return notice('请粘贴完整的加密回信，别粘贴邀请链接。')
+  if(!/^R[12]\./.test(reply))return notice('请粘贴完整的加密回信，别粘贴邀请链接。')
   $('submit').disabled=true
   try{
     const card=await post('receive',{reply})
     $('message').value=''
-    const msg='已收下 '+card.suit+card.rank+'。请在牌桌菜单里同步。'
+    const msg=({
+      queued:'已收下。收齐后再统一备牌。',
+      ask:'已收下，暂不上桌。请发最新邀请，让本人重新确认。',
+      quiet:'已收下，按之前的请求收起了。',
+      pause:'已收下收起请求。请核对场次和座位，确认牌已收起。',
+      allow:'已收下确认。收齐后再统一备牌。'
+    })[card.kind]
     try{info=await post('status');render();notice(msg)}catch{notice(msg+' 当前牌数请稍后刷新。')}
   }catch(e){
-    notice(e.message==='edition'?'回信已经收过，或 52 张牌已满。':e.message==='invalid'?'回信不属于本场，或复制不完整。请核对场次和回信。':'没能确认结果，请刷新核对牌数。')
+    notice(e.message==='audience'?'这封确认用的是旧邀请。请用新邀请重新确认。':e.message==='unmatched'?'没有匹配的待确认故事。请检查座位，先导入原回信，已收起的牌需本人在本机或同网手记上操作。':e.message==='edition'?'回信已经收过，或 52 张牌已满。':e.message==='invalid'?'回信不属于本场，或复制不完整。请核对场次和回信。':'没能确认结果，请刷新核对牌数。')
   }finally{$('submit').disabled=false}
 }
 post('status').then(data=>{

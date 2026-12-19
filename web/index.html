@@ -20,7 +20,7 @@
     </div>
   </section>
   <section class="desk">
-    <div class="top"><span>✦　写下这一年</span><button id="import">从文件读入</button></div>
+    <div class="top"><span>✦　写下这一年</span><button id="jump" hidden>我的牌</button><button id="import">从文件读入</button></div>
     <input type="file" hidden accept=".txt" id="file">
     <div class="prompt"><h2 id="question">哪一刻，你真想按下暂停？</h2><button id="another">换个问题</button></div>
     <div class="options"><button id="coach">跟自己的 AI 复盘</button><button id="paste">粘贴草稿</button></div>
@@ -31,7 +31,12 @@
     <div class="meta"><span id="hint" role="status">草稿只在此页，关闭前记得保存。</span><output id="count">0 / 360</output></div>
     <p class="boundary" id="boundary" hidden></p>
     <div class="actions"><button id="save">只存到本机</button><button id="share" class="hot">分享这张牌　→</button></div>
-    <div id="mine"></div>
+    <div id="manage" hidden tabindex="-1">
+      <div class="top"><span id="myLabel">我的牌</span><button id="update">刷新我的牌</button></div>
+      <p id="audience" role="status"></p>
+      <div id="mine"></div>
+    </div>
+    <button id="sent" hidden>管理已经寄出的牌</button>
   </section>
 </main>
 <dialog aria-labelledby="dialog-title">
@@ -45,5 +50,14 @@
   <textarea id="buffer" aria-label="草稿或复盘提示" spellcheck="false" autocomplete="off"></textarea>
   <p id="feedback" role="status"></p>
   <div class="actions"><button id="done">关闭</button><button id="use" class="hot">复制</button></div>
+</dialog>
+<dialog id="letterChoice" aria-labelledby="letterTitle">
+  <h2 id="letterTitle">这张牌还想讲吗？</h2>
+  <p id="letterAudience"></p>
+  <label for="original">原来的故事回信</label>
+  <textarea id="original" maxlength="4600" autocomplete="off" spellcheck="false" placeholder="从私聊中复制最初那封 R2. 或 R1. 回信"></textarea>
+  <p class="fine" id="which" role="status"></p>
+  <p class="fine">把新回信私发给主持人，导入后生效。已经听过的话无法收回。重新同意时，请用最新邀请，并先确认谁在听。</p>
+  <div class="actions"><button id="closeLetter">取消</button><button id="pauseLetter">这张先不讲</button><button class="hot" id="allowLetter">同意给现在这桌看</button></div>
 </dialog>
 </body></html>

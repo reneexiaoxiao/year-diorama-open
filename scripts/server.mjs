@@ -25,12 +25,16 @@ function fresh(demo, roster, players, managed) {
   })
   return {edition:id(), host:id(), keys:aliases.map(id), aliases, cards, ...(managed?{roster,reserved:0}:{})}
 }
-function face({owner,quote,...c}) {
-  return {...c, imageAsset:c.title && scene(c.title)}
+// A queued or paused card must look exactly like an empty slot, including its version.
+function face(c) {
+  const {cardNumber,suitCode,suit,suitCn,rank,redSuit}=c
+  const mark={cardNumber,suitCode,suit,suitCn,rank,redSuit}
+  if(!c.title||c.visibility)return {...mark,revealed:false}
+  return {...mark,title:c.title,version:c.version,revealed:c.revealed,imageAsset:scene(c.title)}
 }
 function table(db, demo) {
-  return {demo, members:db.aliases.map((name,home)=>({name,home,stories:db.cards
-    .filter(c=>c.revealed && c.owner===home)
+  return {demo,guard:db.guard,members:db.aliases.map((name,home)=>({name,home,stories:db.cards
+    .filter(c=>!c.visibility && c.revealed && c.owner===home)
     .map(c=>({cardNumber:c.cardNumber,title:c.title,text:c.quote,imageAsset:scene(c.title)}))})),
     paper:{edition:db.edition,cards:db.cards.map(face)},
     royals:['assets/islets/fire.webp','assets/islets/observatory.webp']}
@@ -61,20 +65,68 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
     }
     db=next
   }
-  if(!demo&&!existsSync(path)) save(db)
   if(control&&(demo||origin))throw Error('组局台只在本机开启')
-  function submit({seat,title,quote,receipt},send){
+  if(!control&&db.scope)throw Error('组局存档请用 node start.mjs --resume 恢复。')
+  // Earlier rooms keep their seats, active cards, mailbox and printed numbers.
+  if(!demo&&(!db.guard||(control&&!db.scope)))save({...db,guard:db.guard??id(),
+    ...(control?{scope:db.scope??id(),round:db.round??1}:{})})
+  function hold(next,card){
+    if(!card.visibility)next.guard=id()
+    card.visibility='quiet'
+    card.version=id()
+  }
+  function admit(card){
+    card.version=id()
+    if(control)card.visibility='queued'
+    else delete card.visibility
+  }
+  function submit({seat,title,quote,receipt,scope,round,players,action,reference},send){
     if(!Number.isInteger(seat)||seat<0||seat>=db.keys.length)return send(400)
-    if(!valid(title,12)||title.includes('\n')||!valid(quote,360))return send(400)
     if(receipt&&db.receipts?.includes(receipt))return send(409)
+    if(receipt&&action!=='pause'&&scope===db.scope&&(round!==db.round||players!==db.keys.length))return send(412)
     const next=structuredClone(db)
+    if(receipt)(next.receipts??=[]).push(receipt)
+    if(receipt&&action!==undefined){
+      if(!['pause','allow'].includes(action)||typeof reference!=='string'||!/^[a-f0-9]{64}$/.test(reference))return send(400)
+      const card=next.cards.find(c=>c.owner===seat&&c.receipt===reference)
+      if(action==='pause'){
+        // A stop instruction may arrive before the letter it refers to.
+        if(card)hold(next,card)
+        else if(!next.receipts.includes(reference))(next.holds??={})[seat+'-'+reference]=true
+        else return send(422)
+      }else{
+        if(scope!==next.scope)return send(412)
+        if(!card||card.visibility!=='ask')return send(422)
+        admit(card)
+      }
+      save(next)
+      return send(200,{kind:action})
+    }
+    if(!valid(title,12)||title.includes('\n')||!valid(quote,360))return send(400)
+    if(control&&!receipt&&scope!==db.scope)return send(412)
     const slots=next.cards.filter(c=>c.owner==null)
     if(!slots.length)return send(409)
     const c=slots[randomInt(slots.length)]
     Object.assign(c,{owner:seat,title:title.trim(),quote:quote.trim(),version:id()})
-    if(receipt)(next.receipts??=[]).push(receipt)
+    if(receipt)c.receipt=receipt
+    if(control)c.visibility=scope===db.scope?'queued':'ask'
+    if(receipt&&next.holds?.[seat+'-'+receipt]){
+      c.visibility='quiet'
+      delete next.holds[seat+'-'+receipt]
+    }
     save(next)
-    return send(201,{cardNumber:c.cardNumber,suit:c.suit,rank:c.rank})
+    return send(201,control?{kind:c.visibility}:{cardNumber:c.cardNumber,suit:c.suit,rank:c.rank})
+  }
+  function prepare(scope,listOnly){
+    if(scope!==db.scope)return
+    const next=structuredClone(db)
+    const pending=next.cards.filter(c=>c.visibility==='queued')
+    if(!listOnly&&pending.length){
+      for(const c of pending)delete c.visibility
+      next.guard=id()
+      save(next)
+    }
+    return db.cards.filter(c=>c.title&&!c.visibility).map(c=>c.suit+c.rank)
   }
   const guestFiles=new Set(['/','/index.html','/desk.js','/desk.css','/key.js','/assets/islets/rail.webp'])
   async function handle(req,res,guest){
@@ -89,7 +141,7 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       if(guest&&!party.active(guest))return send(403)
       if(req.headers.host!==new URL(expected).host || (req.headers.origin && req.headers.origin!==expected))return send(403)
       const url=req.url
-      if(guest&&!guestFiles.has(url)&&!['/api/me','/api/share','/api/withdraw'].includes(url))return send(404)
+      if(guest&&!guestFiles.has(url)&&!['/api/me','/api/share','/api/withdraw','/api/choice'].includes(url))return send(404)
       if(!party&&url.startsWith('/party.'))return send(404)
       if(req.method==='GET' && files.has(url)){
         const file=files.get(url)
@@ -105,8 +157,11 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       if(!manage&&!host && (seat<0||seat>=db.keys.length))return send(401)
       if(req.method==='GET'){
         if(url==='/api/table' && host)return send(200,table(db,demo))
-        if(url==='/api/me' && seat>=0)return send(200,{demo,tag:party?.tag,guest:!!guest, name:db.aliases[seat],cards:db.cards.filter(c=>c.owner===seat)
-          .map(({cardNumber,suit,rank,title,quote,revealed,version})=>({cardNumber,suit,rank,title,quote,revealed,version}))})
+        if(url==='/api/pulse'&&host)return send(200,{guard:db.guard})
+        if(url==='/api/me' && seat>=0)return send(200,{demo,tag:party?.tag,guest:!!guest,name:db.aliases[seat],
+          scope:db.scope,round:db.round,players:db.keys.length,cards:db.cards.filter(c=>c.owner===seat)
+          .map(({cardNumber,suit,rank,title,quote,revealed,version,visibility})=>({
+            ...(!visibility?{cardNumber,suit,rank}:{}),title,quote,revealed,version,visibility}))})
         return send(403)
       }
       if(req.method!=='POST'|| req.headers['content-type']!=='application/json')return send(415)
@@ -118,24 +173,46 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       if(!input || typeof input!=='object'||Array.isArray(input))return send(400)
       if(guest&&!party.active(guest))return send(403)
       if(manage)return await party.route(url.slice('/api/party/'.length),input,send)
-      if(url==='/api/share'&&seat>=0)return submit({seat,title:input.title,quote:input.quote},send)
+      if(seat>=0&&(seat>=db.keys.length||!guest&&db.keys[seat]!==key))return send(403)
+      if(url==='/api/share'&&seat>=0)return submit({seat,title:input.title,quote:input.quote,scope:input.scope},send)
       // No awaits after taking the snapshot. One server process per directory.
       const next=structuredClone(db)
       const {cardNumber,version}=input
-      const card=next.cards.find(c=>c.cardNumber===cardNumber)
-      if(url==='/api/reveal' && host) {
-        if(!card?.title||version!==card.version||input.paperEdition!==db.edition||
+      const card=next.cards.find(c=>cardNumber===undefined&&seat>=0?c.version===version:c.cardNumber===cardNumber)
+      if((url==='/api/reveal'||url==='/api/pass')&&host) {
+        if(!card?.title||card.visibility||version!==card.version||input.paperEdition!==db.edition||
           input.suitCode!==card.suitCode||input.rank!==card.rank)return send(409)
+        if(url==='/api/pass'){
+          if(demo||card.revealed)return send(409)
+          hold(next,card)
+          save(next)
+          return send(200)
+        }
         card.revealed=true
         save(next)
         return send(200,{...face(card),ok:true,paperEdition:db.edition,quote:card.quote,
           ownerIndex:card.owner,ownerName:db.aliases[card.owner]})
       }
       if(seat<0)return send(403)
+      if(url==='/api/choice'&&!demo){
+        if(!card||card.owner!==seat)return send(403)
+        if(card.version!==version)return send(409)
+        if(input.action==='pause')hold(next,card)
+        else if(input.action==='allow'){
+          if(control&&db.scope!==input.scope)return send(412)
+          if(!['quiet','ask'].includes(card.visibility))return send(409)
+          admit(card)
+          if(!control)next.guard=id()
+        }else return send(400)
+        save(next)
+        return send(200,{kind:card.visibility||'ready'})
+      }
       if(url==='/api/withdraw'){
         if(!card||card.owner!==seat)return send(403)
         if(card.revealed||card.version!==version)return send(409)
-        delete card.owner;delete card.title;delete card.quote;card.version=id()
+        if(!demo&&!card.visibility)next.guard=id()
+        for(const name of ['owner','title','quote','visibility','receipt'])delete card[name]
+        card.version=id()
         save(next)
         return send(200)
       }
@@ -149,15 +226,22 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
   function reserve(i){
     if(i>=(db.reserved??db.keys.length))save({...db,reserved:i+1})
   }
-  function resize(n){
+  function resize(n,renew=false){
     if(n<minimum())return false
-    if(n===db.keys.length)return true
+    if(n===db.keys.length&&!renew)return true
     const list=db.roster??roster(db.aliases)
     const keys=Array.from({length:n},(_,i)=>db.keys[i]??id())
-    save({...db,roster:list,aliases:list.slice(0,n),keys,reserved:db.reserved??db.keys.length})
+    const next=structuredClone(db)
+    for(const c of next.cards)if(c.title){
+      if(c.visibility!=='quiet')c.visibility='ask'
+      c.version=id()
+    }
+    const wasInUse=renew||db.reserved!==0||db.cards.some(c=>c.title)
+    save({...next,roster:list,aliases:list.slice(0,n),keys,reserved:db.reserved??db.keys.length,
+      scope:id(),round:wasInUse?db.round+1:db.round,guard:id()})
     return true
   }
-  const party=control?invitations({...control,dir,host:db.host,capacity:names.length,minimum,reserve,resize,receive:submit,read:()=>db,handle}):null
+  const party=control?invitations({...control,dir,host:db.host,capacity:names.length,minimum,reserve,resize,prepare,receive:submit,read:()=>db,handle}):null
   const server=http.createServer((req,res)=>handle(req,res))
   if(party)server.on('close',party.stop)
   let base

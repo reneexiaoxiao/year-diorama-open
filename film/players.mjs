@@ -30,7 +30,11 @@ try{
         return res.json()
       }
       const quote='那天我听见小船在桥下唱歌。'
-      const {cardNumber}=await call(room.keys.at(-1),'share',{title:'晚风',quote})
+      const {scope}=await call(room.admin,'party/status',{})
+      await call(room.keys.at(-1),'share',{title:'晚风',quote,scope})
+      await call(room.admin,'party/prepare',{scope})
+      const read=async(key,path)=>fetch(room.base+'/api/'+path,{headers:{Authorization:'Bearer '+key}}).then(r=>r.json())
+      const {cardNumber}=(await read(room.keys.at(-1),'me')).cards[0]
       const act=id=>p.click('[data-do="'+id+'"]')
       const view=name=>p.locator('#sea[data-scene="'+name+'"]').waitFor()
       const island=i=>p.locator('.land[data-index="'+i+'"]')
@@ -73,10 +77,16 @@ try{
         await act('map');await island(count).click();await view('fire')
         await act('royal1');await view('royal');await act('fire');await act('map')
         if(count===4){
-          await call(room.admin,'party/players',{count:10,previous:4})
-          await act('more');await act('reload')
+          const now=await call(room.admin,'party/players',{count:10,previous:4,scope})
           await p.locator('.land.hub[data-index="10"]').waitFor()
           assert.match(await island(3).getAttribute('aria-label'),/冬.*初雪/)
+          assert.equal(await p.locator('.token').count(),0)
+          assert(!(await p.locator('body').textContent()).includes(quote))
+          const [own]=(await read(room.keys[3],'me')).cards
+          assert.equal(own.visibility,'ask')
+          await call(room.keys[3],'choice',{action:'allow',version:own.version,scope:now.scope})
+          await call(room.admin,'party/prepare',{scope:now.scope})
+          await p.locator('.token').first().waitFor()
           assert.equal(await p.locator('.token').count(),1)
         }else{
           await play(true)

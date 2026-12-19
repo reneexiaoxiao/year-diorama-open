@@ -1,0 +1,162 @@
+// The projection and the mailbox must agree about who is listening, even on a stale tab.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {webcrypto} from 'node:crypto'
+import {runInNewContext} from 'node:vm'
+import {launch} from '../scripts/server.mjs'
+
+async function room(t,dir=mkdtempSync(join(tmpdir(),'consent-'))){
+  const r=await launch({dir,players:3,control:{getAddresses:()=>[],letterPage:'https://example.invalid/'}})
+  t.after(()=>{r.server.close();rmSync(dir,{recursive:true,force:true})})
+  async function call(token,path,body,code=200){
+    const res=await fetch(r.base+'/api/'+path,{method:body?'POST':'GET',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    assert.equal(res.status,code,path)
+    return res.json()
+  }
+  const party=(path,body={},code)=>call(r.admin,'party/'+path,body,code)
+  const guest=(i,path='me',body,code)=>call(r.keys[i],path,body,code)
+  const table=()=>call(r.host,'table')
+  const prepare=async()=>party('prepare',{scope:(await party('status')).scope})
+  const send=(reply,code=201)=>party('receive',{reply},code)
+  const invite=async(index=0)=>new URL((await party('invite',{index})).href).hash.slice(1)
+  return {r,dir,party,table,guest,prepare,send,invite,call}
+}
+const example={title:'车票',quote:'我给花盆也买了一张票。'}
+const target=state=>({...state.paper.cards.find(c=>c.title===example.title),paperEdition:state.paper.edition})
+const letter=invitation=>{
+  const window={invitation,addEventListener(){}}
+  runInNewContext(readFileSync(new URL('../web/letter.js',import.meta.url),'utf8'),
+    {window,location:{hash:''},crypto:webcrypto,atob,btoa,TextEncoder})
+  assert(window.letter.valid)
+  return window.letter.seal
+}
+test('receipts and status omit ranks, pending cards leave no diff on the host table',async t=>{
+  const {r,guest,party,table,prepare,call}=await room(t)
+  const {scope}=await guest(0)
+  const blank=await table()
+  await guest(0,'share',example,412)
+  assert.deepEqual(await guest(0,'share',{...example,scope},201),{kind:'queued'})
+  assert.deepEqual(await table(),blank)
+  assert.equal((await guest(0)).cards[0].cardNumber,undefined)
+  const status=await party('status')
+  assert.equal(status.queued,1)
+  assert.equal(status.used,undefined)
+  assert(!JSON.stringify(status).includes(example.title))
+  await call(r.host,'party/prepare',{scope},403)
+  await guest(0,'party/prepare',{scope},403)
+  const batch=await prepare()
+  assert.equal(batch.used.length,1)
+  const after=await table()
+  assert.equal(target(after).title,example.title)
+  for(const word of ['owner','receipt','quote','visibility',example.quote])assert(!JSON.stringify(after).includes(word))
+  await guest(1,'share',{scope,title:'第二张',quote:'一只风筝。'},201)
+  const viewed=await party('prepare',{scope,listOnly:true})
+  assert.deepEqual(viewed.used,batch.used)
+  assert.equal(viewed.queued,1)
+  assert.deepEqual(await table(),after)
+  assert.equal((await prepare()).used.length,2)
+})
+test('only the owner can restore a pause, host may pass without reading, old reveal fails',async t=>{
+  const {r,guest,table,prepare,call}=await room(t)
+  const {scope}=await guest(1)
+  await guest(1,'share',{...example,scope},201)
+  await prepare()
+  const a=target(await table())
+  const change=async(action,i,version,code)=>guest(i,'choice',{version,scope,action},code)
+  await change('pause',0,a.version,403)
+  await call(r.host,'choice',{action:'allow',scope,version:a.version},403)
+  await change('pause',1,a.version)
+  assert(!(await table()).paper.cards.some(c=>c.title))
+  await call(r.host,'reveal',a,409)
+  const mine=async()=>(await guest(1)).cards[0]
+  await change('allow',1,(await mine()).version)
+  await prepare()
+  const fresh=target(await table())
+  assert.equal(fresh.cardNumber,a.cardNumber)
+  await call(r.host,'reveal',a,409)
+  assert.deepEqual(await call(r.host,'pass',fresh),{})
+  assert.equal((await mine()).visibility,'quiet')
+  await change('allow',1,(await mine()).version)
+  await prepare()
+  const revealed=target(await table())
+  assert.equal((await call(r.host,'reveal',revealed)).quote,example.quote)
+  await call(r.host,'pass',revealed,409)
+  await change('pause',1,revealed.version)
+  const gone=JSON.stringify(await table())
+  assert(!gone.includes(example.title)&&!gone.includes(example.quote))
+  await guest(1,'withdraw',{version:(await mine()).version},409)
+})
+test('a change of audience hides even previously revealed text and needs fresh per-card consent',async t=>{
+  const {r,guest,party,table,prepare,call}=await room(t)
+  const {scope}=await guest(0)
+  await guest(0,'share',{...example,scope},201)
+  await guest(0,'share',{title:'花儿',quote:'第二张不讲',scope},201)
+  await prepare()
+  const a=target(await table())
+  await call(r.host,'reveal',a)
+  await party('players',{count:4,previous:3},412)
+  const now=await party('players',{count:4,previous:3,scope})
+  assert.notEqual(now.scope,scope)
+  assert.equal((await prepare()).used.length,0)
+  await call(r.host,'reveal',a,409)
+  await party('prepare',{scope},412)
+  await guest(0,'share',{...example,scope},412)
+  const own=(await guest(0)).cards
+  assert(own.every(c=>c.visibility==='ask'))
+  const version=own.find(c=>c.revealed).version
+  await guest(0,'choice',{action:'allow',scope,version},412)
+  await guest(0,'choice',{action:'allow',scope:now.scope,version})
+  assert.equal((await prepare()).used.length,1)
+  const again=await table()
+  assert.equal(again.members[0].stories[0].text,example.quote)
+  assert(!JSON.stringify(again).includes('第二张不讲'))
+  await party('audience',{scope:now.scope})
+  await party('audience',{scope:now.scope},412)
+  assert(!JSON.stringify(await table()).includes(example.quote))
+})
+test('old and delayed letters stay out, encrypted choices are scoped to one seat and story',async t=>{
+  const {party,table,invite,send,prepare,guest}=await room(t)
+  const initial=await invite()
+  const original=await letter(initial)(example)
+  const legacy=await letter(initial.replace(/^I2/,'I1').split('.').slice(0,5).join('.'))(example)
+  assert.match(legacy,/^R1\./)
+  await party('players',{count:5,previous:3})
+  for(const reply of [original,legacy])assert.deepEqual(await send(reply),{kind:'ask'})
+  assert.equal((await prepare()).used.length,0)
+  const allow={action:'allow',original}
+  await send(await letter(initial)(allow),412)
+  await send(await letter(await invite(1))(allow),422)
+  const write=letter(await invite())
+  const confirm=await write(allow)
+  await send(confirm,200)
+  await send(confirm,409)
+  assert.equal((await prepare()).used.length,1)
+  const a=target(await table())
+  assert(!JSON.stringify(a).includes('receipt'))
+  const quiet=await write({action:'pause',original})
+  await send(quiet,200)
+  await send(quiet,409)
+  await send(await write(allow),422)
+  assert(!(await table()).paper.cards.some(c=>c.title))
+  assert.deepEqual((await guest(0)).cards.map(c=>c.visibility).sort(),['ask','quiet'])
+})
+test('a stop request imported before the story survives restart and does not silence a different card',async t=>{
+  const a=await room(t)
+  const write=letter(await a.invite())
+  const original=await write(example)
+  await a.send(await write({action:'pause',original}),200)
+  await new Promise(done=>a.r.server.close(done))
+  await assert.rejects(launch({dir:a.dir}),/resume/)
+  const b=await room(t,a.dir)
+  assert.deepEqual(await b.send(original),{kind:'quiet'})
+  assert.deepEqual(await b.send(await write({title:'别的牌',quote:'只讲这张。'})),{kind:'queued'})
+  assert.equal((await b.prepare()).used.length,1)
+  assert(!JSON.stringify(await b.table()).includes(example.title))
+  const {version}=(await b.guest(0)).cards.find(c=>c.visibility==='quiet')
+  await b.guest(0,'withdraw',{version})
+  await b.send(original,409)
+})

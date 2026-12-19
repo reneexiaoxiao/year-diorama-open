@@ -38,7 +38,7 @@ test('loopback management, single-seat guest, stop and rotate all Wi-Fi invitati
   assert.equal((await get('table',r.host)).status,404)
   assert.equal((await get('party/status',r.admin,{})).status,404)
   assert.equal((await fetch(u.origin+'/party.html')).status,404)
-  assert.equal((await get('share',token,{title:'鞋',quote:'穿了不同颜色的袜子。'})).status,201)
+  assert.equal((await get('share',token,{scope:(await (await get('me')).json()).scope,title:'鞋',quote:'穿了不同颜色的袜子。'})).status,201)
   assert.equal((await (await get('me',new URL((await wifi(1)).href).hash.slice(1))).json()).cards.length,0)
   assert.equal((await r.post('stop')).status,200)
   await assert.rejects(get('me'))
@@ -85,7 +85,7 @@ test('player range, single admin, no stale edits or accidental reactivation of a
   assert.equal((await resize(8,10)).status,409)
   assert.equal((await resize(9,10)).status,200)
   assert.equal((await resize(10,9)).status,200)
-  const story={title:'大雾',quote:'云忘了怎么离开山头。'}
+  const story={scope:(await (await r.post('status')).json()).scope,title:'大雾',quote:'云忘了怎么离开山头。'}
   assert.equal((await r.call(r.base,r.keys[9],'share',story)).status,201)
   assert.equal((await resize(9,10)).status,409)
   await new Promise(resolve=>r.server.close(resolve))
@@ -94,9 +94,11 @@ test('player range, single admin, no stale edits or accidental reactivation of a
   assert.equal(data.aliases.length,10)
   assert.equal(data.minimum,10)
   assert.equal(data.counts[9],1)
-  assert.equal((await (await resumed.post('invite',{index:8})).json()).href,invite)
+  const latest=(await (await resumed.post('invite',{index:8})).json()).href
+  assert.equal(latest.split('.').slice(0,-3).join('.'),invite.split('.').slice(0,-3).join('.'))
+  assert.notEqual(latest,invite)
 })
-test('an earlier seven-seat mailbox can grow without changing any outstanding invitation',async t=>{
+test('an earlier seven-seat mailbox retains its keys and refreshes the audience',async t=>{
   const dir=directories(t)
   const a=await start(t,dir)
   const invite=async(r,index)=>(await (await r.post('invite',{index})).json()).href
@@ -112,7 +114,9 @@ test('an earlier seven-seat mailbox can grow without changing any outstanding in
   assert.equal((await b.post('players',{count:3,previous:7})).status,409)
   assert.equal((await b.post('players',{count:10,previous:7})).status,200)
   assert.match(await invite(b,9),/\.10\./)
-  assert.equal(await invite(b,6),before)
+  const after=await invite(b,6)
+  assert.equal(after.split('.').slice(0,-3).join('.'),before.split('.').slice(0,-3).join('.'))
+  assert.notEqual(after,before)
   assert.deepEqual(b.keys.slice(0,7),a.keys)
 })
 test('custom aliases survive resizing, duplicate and unsupported sizes are rejected',async t=>{

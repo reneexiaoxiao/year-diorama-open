@@ -63,7 +63,7 @@ function openHelp(action,value=''){
   const paste=action==='paste',coach=action==='coach'
   $('modes').hidden=!coach
   $('helpTitle').textContent=coach?'跟自己的 AI 复盘':paste?'粘贴草稿':'回信已封好'
-  $('how').textContent=coach?'把这段话发给你常用的 AI。聊完后，复制两行草稿回来粘贴。':paste?'第一行写匿名线索，第二行起写想保留的原话。':'只把下面的回信私发给邀请你的人。对方导入后才会上桌，发出前请先核对场次。'
+  $('how').textContent=coach?'把这段话发给你常用的 AI。聊完后，复制两行草稿回来粘贴。':paste?'第一行写匿名线索，第二行起写想保留的原话。':'请私发给主持人，导入后才生效。请保留原来的故事回信，改主意时还用得上。'
   $('feedback').textContent=''
   buffer.value=value
   buffer.readOnly=!paste
@@ -90,61 +90,120 @@ function busy(active){
   document.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=active)
   if(!active)paint()
 }
+let me,sequence=0,latest
+const audienceOf=state=>state.players+' 席 · 第 '+state.round+' 轮'
 async function send(path,payload){
   busy(true)
   try{
     const card=await request(path,payload)
-    if(card.rank){
+    if(path==='/api/share'){
       title.value=quote.value=''
-      tell('已送上牌桌 · '+card.suit+card.rank+'，揭晓前可撤回。')
-    }else tell('已撤回，原话已回到编辑区。')
+      tell(card.rank?'已送上牌桌 · '+card.suit+card.rank+'，揭晓前可撤回。':'已交牌。主持人统一备牌后再上桌。')
+    }else if(path==='/api/withdraw')tell('已撤回，原话已回到编辑区。')
+    else tell(card.kind==='quiet'?'已收起，这张暂时不上桌。':card.kind==='queued'?'已同意，等主持人统一备牌。':'这张已回到牌桌。')
     try{await refresh()}catch{
       $('mine').replaceChildren()
-      tell(card.rank?'已分享，刷新后可查看牌号。':'已撤回，请保存草稿后刷新。')
+      tell('已保存这次操作，请刷新我的牌。')
     }
     return true
   }catch(e){
-    tell(e.message==='edition'?(path==='/api/share'?'52 张牌都已分出，请先保存草稿。':'牌已揭晓或有变动，请刷新核对。'):'没能确认结果，请先保存草稿，再刷新核对。')
+    if(['audience','edition','access'].includes(e.message))await update()
+    tell(e.message==='audience'?'听故事的人变了。请核对现在谁在听，再决定是否分享。':
+      e.message==='edition'&&path==='/api/share'?'52 张牌都已分出，请先保存草稿。':
+      e.message==='edition'||e.message==='access'?'牌或邀请有变动，请刷新我的牌再核对。':'没能确认结果，请保存草稿，联系主持人先不要揭晓。')
     return false
   }finally{busy(false)}
+}
+async function seal(payload){
+  busy(true)
+  try{
+    const reply=await window.letter.seal(payload)
+    if(!payload.action)latest={reply,title:payload.title}
+    openHelp('reply',reply)
+  }catch(e){tell(e.message==='reference'?'未能识别这封回信，请重新复制。':'浏览器无法加密。先保存草稿，再用系统浏览器打开原邀请。')}
+  finally{busy(false)}
 }
 $('share').onclick=()=>{
   const payload={title:title.value.trim(),quote:quote.value.trim()}
   if(!payload.title||!payload.quote)return tell('请填好线索和原话。')
   if(window.letter){
-    return ask('把这段话封进回信？',payload.title+'\n'+payload.quote,'请先删去不想透露的细节。主持人导入后可以读取原话，揭晓时整桌可见。回信发出后不能自行撤回。','生成加密回信',async()=>{
-      busy(true)
-      try{openHelp('reply',await window.letter.seal(payload))}catch{tell('浏览器无法加密。先保存草稿，再用系统浏览器打开原邀请。')}
-      finally{busy(false);paint()}
+    const scope=window.letter.audience
+    return ask('把这段话封进回信？',payload.title+'\n'+payload.quote,(scope?scope+'。请确认谁在听。':'')+'主持人导入后可以读取原话，揭晓时整桌可见。'+(scope?'改主意时请联系主持人。':'旧邀请不支持自行收起。'),'生成加密回信',()=>seal(payload))
+  }
+  if(!me)return
+  payload.scope=me.scope
+  const note=me.scope?audienceOf(me)+'。请先核对谁在听。主持人的电脑会保存原话。备牌后大家能看线索，揭晓后能看岛名和原话。':'线索和原话会保存到这场聚会的服务器。大家先看线索，揭晓后会看到岛名和原话。'
+  ask('把这张牌交给朋友猜？',payload.title+'\n'+payload.quote,note,'确认分享',()=>send('/api/share',payload))
+}
+function ticket(c,state){
+  const line=document.createElement('div')
+  line.className='ticket'
+  const summary=document.createElement('strong')
+  const status=document.createElement('span')
+  summary.textContent=(c.rank?c.suit+c.rank+'　':'')+c.title
+  status.textContent=({queued:'待备牌',ask:'听众有变化 · 等你决定',quiet:'已收起'})[c.visibility]||(c.revealed?'已揭晓':'待猜')
+  if(c.visibility==='ask')line.classList.add('waiting')
+  line.append(summary,status)
+  const controls=document.createElement('div')
+  const edit=document.createElement('button')
+  edit.textContent=c.revealed?'看原话':'撤回修改'
+  edit.onclick=()=>{
+    if(c.revealed)return ask(c.title,c.quote,'这张牌曾经揭晓。','读完了',()=>{})
+    ask('撤回这张牌？',c.title,'这张牌会退出牌桌。'+(title.value||quote.value?'当前草稿会被替换。':'')+'再次分享时可能换牌号。','撤回修改',async()=>{
+      if(await send('/api/withdraw',{cardNumber:c.cardNumber,version:c.version})){
+        title.value=c.title;quote.value=c.quote;paint()
+      }
     })
   }
-  ask('把这张牌交给朋友猜？',payload.title+'\n'+payload.quote,'线索和原话会保存到这场聚会的服务器。大家先看线索，主持人揭晓后会看到岛名和原话，届时无法撤回。','确认分享',()=>send('/api/share',payload))
+  controls.append(edit)
+  if(!state.demo){
+    const choice=(action,label)=>{
+      const el=document.createElement('button')
+      el.textContent=label
+      el.className=action
+      el.onclick=()=>{
+        const body={version:c.version,scope:state.scope,action}
+        if(action==='pause')return send('/api/choice',body)
+        const prompt=(state.scope?audienceOf(state)+'。请确认现在谁在听。':'')+
+          (c.revealed?'这张牌已经讲过。回到桌上时，岛名和原话会一起显示。':'揭晓之前，大家能看见线索。')
+        ask('让这桌人听这段吗？',c.title+'\n'+c.quote,prompt,'同意上桌',()=>send('/api/choice',body))
+      }
+      controls.append(el)
+    }
+    if(c.visibility!=='quiet')choice('pause',c.revealed&&c.visibility!=='ask'?'收起原话':'这张先不讲')
+    if(['quiet','ask'].includes(c.visibility))choice('allow',c.visibility==='ask'?'同意给这桌看':'重新上桌')
+  }
+  line.append(controls)
+  return line
 }
 async function refresh(){
-  const me=await request('/api/me')
+  const current=++sequence
+  const state=await request('/api/me')
+  if(current!==sequence)return
+  if(me&&state.scope!==me.scope)tell('听众有变化，请重新核对我的牌。')
+  me=state
   $('alias').textContent=me.name
   if(me.guest){$('boundary').hidden=false;$('boundary').textContent='同网连接未加密。请只在可信网络填写，分享后主持人电脑会保存原话。'}
-  $('status').textContent=(me.tag?'场次 '+me.tag+' · ':'')+(me.demo?'虚构排练　·　':'')+me.name+' 的手记'
-  $('mine').replaceChildren()
-  for(const c of me.cards){
-    const line=document.createElement('div')
-    line.className='ticket'
-    const summary=document.createElement('span')
-    summary.textContent=c.suit+c.rank+'　'+c.title+(c.revealed?' · 已揭晓':' · 待猜')
-    line.append(summary)
-    const edit=document.createElement('button')
-    edit.textContent=c.revealed?'看原话':'撤回修改'
-    edit.onclick=()=>{
-      if(c.revealed)return ask(c.title,c.quote,'这张牌已揭晓。','读完了',()=>{})
-      ask('撤回这张牌？',c.title,'这张牌会退出牌桌。'+(title.value||quote.value?'当前草稿会被替换。':'')+'再次分享时可能换牌号。','撤回修改',async()=>{
-        if(await send('/api/withdraw',{cardNumber:c.cardNumber,version:c.version})){
-          title.value=c.title;quote.value=c.quote;paint()
-        }
-      })
-    }
-    line.append(edit);$('mine').append(line)
-  }
+  $('status').textContent=(me.tag?'场次 '+me.tag+' · ':'')+(me.demo?'虚构排练　·　':'')+me.name+(me.tag?'':' 的手记')
+  $('manage').hidden=!me.cards.length
+  $('jump').hidden=me.demo||!me.cards.length
+  $('jump').textContent=me.cards.some(c=>c.visibility==='ask')?'确认我的牌':'我的牌'
+  $('update').hidden=me.demo
+  const waiting=me.cards.some(c=>c.visibility==='ask')
+  $('audience').textContent=(me.scope?audienceOf(me)+'。':'')+(waiting?'原来的牌已收起。没选的牌不会给现在这桌人看。':me.cards.some(c=>c.revealed)&&!me.demo?'收起后牌桌不再显示，已听过的话无法收回。':'')
+  $('mine').replaceChildren(...me.cards.map(c=>ticket(c,state)))
   document.querySelector('main').hidden=false
+}
+async function update(){
+  try{await refresh()}catch{
+    $('audience').textContent='没连上这场聚会。请让主持人先不要翻牌，再检查邀请和网络。'
+  }
+}
+$('update').onclick=update
+$('jump').onclick=async()=>{
+  await update()
+  if(!$('manage').hidden){$('manage').scrollIntoView({block:'start'});$('manage').focus({preventScroll:true})}
+  else tell('还没有交到这桌的牌。')
 }
 paint()
 if(window.letter){
@@ -153,6 +212,30 @@ if(window.letter){
   $('share').hidden=!window.letter.valid
   $('share').textContent='生成回信'
   $('boundary').hidden=false
-  $('boundary').textContent=window.letter.valid?'写完生成加密回信，私发给主持人。刷新会清空草稿，重新填写请打开原邀请。':'没有收到场次？可先写下并保存草稿，再从主持人发来的完整链接打开。'
+  $('boundary').textContent=window.letter.valid?(window.letter.audience?window.letter.audience+'。':'')+'写完生成加密回信，私发给主持人。刷新会清空草稿，重新填写请打开原邀请。':'没有收到场次？可先写下并保存草稿，再从主持人发来的完整链接打开。'
+  $('sent').hidden=!window.letter.modern
+  const choice=$('letterChoice')
+  $('sent').onclick=()=>{
+    $('letterAudience').textContent=window.letter.audience+' · '+window.letter.name
+    $('original').value=latest?.reply||''
+    $('which').textContent=latest?'已填入刚生成的「'+latest.title+'」。换一张请粘贴对应的原回信。':'只粘贴这张牌第一次寄出的回信。'
+    choice.showModal()
+  }
+  $('original').oninput=()=>{$('which').textContent='请核对这封回信和座位。'}
+  $('closeLetter').onclick=()=>choice.close()
+  for(const action of ['allow','pause'])$(action+'Letter').onclick=()=>{
+    const original=$('original').value.replace(/\s/g,'')
+    if(!/^R[12]\.[\w-]{342}\.[\w-]{16}\.[\w-]+$/.test(original)||original.length>4096){
+      $('which').textContent='请粘贴原来的完整回信。'
+      return
+    }
+    choice.close()
+    const payload={action,original}
+    if(action==='pause')return seal(payload)
+    ask('同意给现在这桌看？',window.letter.audience,'仅用于听众变动后重新确认。已揭晓的牌会直接显示原话。请先核对谁在听、原回信是哪一张。','生成确认回信',()=>seal(payload))
+  }
   document.querySelector('main').hidden=false
-}else refresh().catch(e=>{$('status').textContent=e.message==='access'?'请使用自己的手记链接打开。':'手记未能打开，请检查连接后刷新。'})
+}else{
+  refresh().catch(e=>{$('status').textContent=e.message==='access'?'请使用自己的手记链接打开。':'手记未能打开，请检查连接后刷新。'})
+  document.addEventListener('visibilitychange',()=>{if(me&&!me.demo&&!document.hidden&&!dialog.open)update()})
+}
