@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>组局 · 岁末筑景</title>
+<link rel="stylesheet" href="desk.css"><link rel="stylesheet" href="party.css">
+<script src="key.js"></script><script defer src="party.js"></script>
+</head><body>
+<header><i class="seal">✦</i>岁末筑景<span id="tag">组局</span></header>
+<div id="gate" role="status">正在打开这场聚会…</div>
+<main hidden>
+  <section class="guestbook">
+    <div class="title"><small>选择一座岛</small><h1>给朋友留座</h1></div>
+    <div id="seats" aria-label="选择朋友的岛"></div>
+    <div class="bottom"><span id="total"></span><button id="refresh">刷新牌数</button></div>
+    <p id="ranks"></p>
+    <button id="table">打开主持牌桌　↗</button>
+    <p class="privacy">投屏只展示牌桌。故事和入口以明文保存在这台电脑上。</p>
+  </section>
+  <section class="desk">
+    <div class="top"><span id="label"></span><button id="local">本机填写 ↗</button></div>
+    <div class="options" id="options">
+      <button id="remote" aria-pressed="true">异地邀请</button>
+      <button id="wifi" aria-pressed="false">同网扫码</button>
+      <button id="receive" aria-pressed="false">收回信</button>
+    </div>
+    <div id="remotePanel">
+      <h2>发一封邀请</h2>
+      <p id="remoteText">只私发给这位朋友。对方在手机上写完，把加密回信私发给你，再来这里收信。</p>
+      <div class="actions"><button id="html">下载离线邀请</button><button id="link" class="hot">复制专属链接</button></div>
+      <p class="fine">对方无需和你同时在线。链接打不开时，可用浏览器打开离线邀请文件。</p>
+      <img class="art" src="assets/islets/rail.webp" alt="">
+    </div>
+    <div id="wifiPanel" hidden>
+      <h2>让朋友连上同一网络</h2>
+      <div id="netOff"><p>请用可信的私人 Wi-Fi 或热点。同网填写使用未加密连接，开启后 8 小时自动关闭。</p><div id="addresses"></div></div>
+      <div id="netOn" hidden>
+        <p id="netLabel"></p>
+        <div id="code"></div>
+        <div class="actions"><button id="stop">关闭全场扫码</button><button id="copyWifi" class="hot">复制同网链接</button></div>
+      </div>
+    </div>
+    <div id="receivePanel" hidden>
+      <h2>收这一场的回信</h2>
+      <p>每次粘贴一封，自动归到寄信人的岛上。导入后请在主持牌桌同步。</p>
+      <label for="message">加密回信</label>
+      <textarea id="message" autocomplete="off" spellcheck="false" placeholder="粘贴以 R1. 开头的完整回信"></textarea>
+      <div class="actions"><button id="submit" class="hot">导入这封回信</button></div>
+    </div>
+    <textarea id="manual" readonly hidden aria-label="请手动复制邀请"></textarea>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+</body></html>

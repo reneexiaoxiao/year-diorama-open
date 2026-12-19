@@ -1,0 +1,34 @@
+header{max-width:1400px;margin:auto}
+body{background:radial-gradient(ellipse at 18% 30%,#246b72 0%,transparent 48%),linear-gradient(130deg,#113e49,#061c2b)}
+main{grid-template-columns:44% 51%;gap:5%;max-width:1160px;align-items:start;padding-top:4vh}
+h1{width:100%;position:static;font:700 clamp(25px,3vw,39px)/1.5 var(--serif);margin:6px 0 25px}
+.title small{color:#ffde9e;letter-spacing:.33em;padding:0}
+.guestbook{padding:18px 12px}
+#seats{display:grid;gap:6px}
+#seats button, .bottom{display:flex;align-items:center;gap:20px;justify-content:space-between}
+#seats button{color:#fff3dc;border-radius:12px;padding:9px 18px;border:1px solid transparent;text-align:left;background:#09263262}
+#seats button[aria-pressed=true]{color:#183f43;background:#ffe4af;border-color:#fad180}
+#seats button:hover{border-color:#ffe4af}
+#seats strong{flex:1;font:700 20px var(--serif)}
+#seats span{font-size:14px;letter-spacing:.07em}
+#seats i{font:500 16px Georgia;opacity:.8}
+.bottom{color:#ffe0aa;margin:16px 0 8px}
+.bottom button{font-size:14px;color:#ffedca;border-color:#f7d9a845}
+#table{background:#ffe5b8;color:#193d43;font-weight:700;margin-top:6px}
+#ranks{line-height:1.6;letter-spacing:.12em}
+.privacy{color:#e2dccc;font-size:14px}
+#options{margin:26px 0;border-block:1px dashed #bb9062;padding-block:16px}
+#options button{font-size:16px;flex:1}
+.desk{font-size:17px;position:relative;overflow:hidden;padding:clamp(26px,3vw,46px)}
+#label{letter-spacing:.06em}
+#addresses button{margin:5px 0;width:100%}
+#netLabel,.fine,#notice{font-size:15px;color:#734320}
+#notice:not(:empty){border-top:1px dashed #b98d53;padding-top:15px;font-weight:600}
+#notice:empty,#ranks:empty{display:none}
+#manual{height:78px;margin:12px 0}
+#code{margin:12px auto 18px;max-width:238px;line-height:0}
+#code svg{display:block;width:100%;height:auto}
+.art{display:block;width:min(260px,80%);margin:5px auto -25px;filter:drop-shadow(0 8px 10px #4e351d22)}
+#message{height:128px;margin-bottom:18px}
+#gate{margin:12vh auto;text-align:center;max-width:90vw}
+@media(max-width:880px){main{display:flex;flex-direction:column;padding-top:0;gap:10px}.guestbook,.desk{width:100%}.title h1{margin-bottom:12px}#seats{grid-template-columns:1fr 1fr}#seats button{gap:8px;padding:10px}#seats strong{font-size:16px;white-space:normal;word-break:break-all}#seats i{display:none}.desk{padding:22px}#options button{font-size:14px;padding:8px 10px}.guestbook{padding:0 14px}}

@@ -15,3 +15,5 @@ blender -b --factory-startup --python-exit-code 1 --python scripts/render-islets
 for f in web/assets/islets/*.webp; do webpmux -strip icc "$f" -o "$f"; done
 npm test
 ```
+
+同网二维码由本机的 qrcode-generator 2.0.4 生成，MIT 许可。空白页复用本项目的车站插画、字体栈和手记程序，无远程字体或第三方脚本。制牌任务不分发真实扑克牌、相册或个人故事。自制图像的授权由其创作者另行核对。

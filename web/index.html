@@ -23,11 +23,13 @@
     <div class="top"><span>✦　写下这一年</span><button id="import">从文件读入</button></div>
     <input type="file" hidden accept=".txt" id="file">
     <div class="prompt"><h2 id="question">哪一刻，你真想按下暂停？</h2><button id="another">换个问题</button></div>
+    <div class="options"><button id="coach">跟自己的 AI 复盘</button><button id="paste">粘贴草稿</button></div>
     <label for="title">牌面线索 <small>猜牌时大家都能看到</small></label>
     <input id="title" maxlength="12" placeholder="用几个字给个提示" autocomplete="off">
     <label for="quote">我的原话 <small>分享后，揭晓时读给大家听</small></label>
     <textarea id="quote" maxlength="360" placeholder="想想当时的声音、气味，或是某个人说的一句话…" spellcheck="false"></textarea>
     <div class="meta"><span id="hint" role="status">草稿只在此页，关闭前记得保存。</span><output id="count">0 / 360</output></div>
+    <p class="boundary" id="boundary" hidden></p>
     <div class="actions"><button id="save">只存到本机</button><button id="share" class="hot">分享这张牌　→</button></div>
     <div id="mine"></div>
   </section>
@@ -35,5 +37,13 @@
 <dialog aria-labelledby="dialog-title">
   <h2 id="dialog-title"></h2><p id="summary"></p><p id="warning"></p>
   <div class="actions"><button id="cancel">取消</button><button id="confirm" class="hot">确认分享</button></div>
+</dialog>
+<dialog id="help" aria-labelledby="helpTitle">
+  <h2 id="helpTitle">跟自己的 AI 复盘</h2>
+  <div id="modes" class="options"><button id="context">我有记录</button><button id="chat">从聊天开始</button></div>
+  <p id="how"></p>
+  <textarea id="buffer" aria-label="草稿或复盘提示" spellcheck="false" autocomplete="off"></textarea>
+  <p id="feedback" role="status"></p>
+  <div class="actions"><button id="done">关闭</button><button id="use" class="hot">复制</button></div>
 </dialog>
 </body></html>

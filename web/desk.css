@@ -55,3 +55,13 @@ dialog p{overflow-wrap:anywhere;white-space:pre-wrap;max-height:30vh;overflow:au
  textarea{height:7.4em}
 }
 @media(prefers-reduced-motion:reduce){.card{animation:none}}
+.options{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.options button{font-size:.86em;padding:7px 12px;color:#713e18;background:#d7b0661a}
+.options button[aria-pressed=true]{color:#fff7e7;background:#164952}
+.boundary,#how,#feedback{font-size:.89em;color:#6c482d;line-height:1.6}
+#feedback:empty{display:none}
+#buffer{min-height:142px;overflow-wrap:anywhere;line-height:1.6}
+#help .actions{margin-top:18px}
+.actions,.ticket{flex-wrap:wrap}
+dialog{max-height:90dvh;overflow-y:auto}
+@media(max-width:520px){dialog{padding:20px}.options button{min-height:40px}.desk{padding:18px}header span{max-width:48%;text-align:right;letter-spacing:0}.actions{gap:7px}.actions button{font-size:14px}.meta{align-items:flex-start}}

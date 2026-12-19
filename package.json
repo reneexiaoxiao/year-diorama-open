@@ -2,17 +2,29 @@
   "name": "year-diorama-open",
   "description": "岁末筑景 · 写一张自己的回忆牌，让朋友在群岛上猜故事",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "license": "MIT",
-  "engines": {"node": ">=22.14"},
+  "engines": {
+    "node": ">=22.14"
+  },
   "scripts": {
     "start": "node scripts/server.mjs",
     "demo": "node scripts/server.mjs --demo",
     "test": "node --test tests/*.test.mjs",
     "record": "node film/record.mjs",
-    "check:ui": "node film/record.mjs --test"
+    "check:ui": "node film/record.mjs --test",
+    "party": "node start.mjs --open",
+    "personal": "node start.mjs --solo --open",
+    "cards": "node scripts/cards.mjs",
+    "check:party": "node film/party.mjs",
+    "build:page": "node scripts/page.mjs"
   },
-  "dependencies": {"three": "0.183.2"},
-  "devDependencies": {"playwright": "1.60.0"}
+  "dependencies": {
+    "qrcode-generator": "2.0.4",
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "playwright": "1.60.0"
+  }
 }

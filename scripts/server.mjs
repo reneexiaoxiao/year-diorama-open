@@ -1,3 +1,4 @@
+import {invitations} from './invitations.mjs'
 import http from 'node:http'
 import {readFileSync, writeFileSync, mkdirSync, renameSync, existsSync} from 'node:fs'
 import {randomBytes, randomInt} from 'node:crypto'
@@ -34,7 +35,7 @@ function table(db, demo) {
     royals:['assets/islets/fire.webp','assets/islets/observatory.webp']}
 }
 const files = new Map()
-for (const f of ['index.html','islands.html','desk.css','desk.js','key.js','islands.css','islands.js','printed-table.js',
+for (const f of ['index.html','party.html','party.js','party.css','islands.html','desk.css','desk.js','key.js','islands.css','islands.js','printed-table.js',
                  'harbors.js','keepsakes.js','tide.js','diorama-3d-engine.js','world.js',
                  ...art.concat('fire').map(x=>'assets/islets/'+x+'.webp')]) files.set('/'+f, 'web/'+f)
 for (const f of ['three.module.min.js','three.core.min.js']) files.set('/'+f, 'node_modules/three/build/'+f)
@@ -42,7 +43,7 @@ files.set('/', 'web/index.html')
 const mime = {html:'text/html',js:'text/javascript',css:'text/css',webp:'image/webp'}
 const valid = (s,n) => typeof s==='string' && s.trim() && s.length<=n && !/[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]/u.test(s)
 
-export async function launch({demo=false, dir=join(root,'.local'), port=0, origin, aliases=names}={}) {
+export async function launch({demo=false, dir=join(root,'.local'), port=0, origin, aliases=names, control}={}) {
   if (!Array.isArray(aliases)||aliases.length!==7||new Set(aliases).size!==7||
     aliases.some(x=>!valid(x,6)||x!==x.trim()||/\s/u.test(x))) throw Error('请指定七个不同的岛名，每个 1–6 字，无空格')
   if (origin && (new URL(origin).origin!==origin || !origin.startsWith('https://') || demo)) throw Error('仅正式模式接受 HTTPS origin，不含结尾斜线')
@@ -58,15 +59,34 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
     db=next
   }
   if(!demo&&!existsSync(path)) save(db)
-  const server=http.createServer(async (req,res)=>{
+  if(control&&(demo||origin))throw Error('组局台只在本机开启')
+  function submit({seat,title,quote,receipt},send){
+    if(!valid(title,12)||title.includes('\n')||!valid(quote,360))return send(400)
+    if(receipt&&db.receipts?.includes(receipt))return send(409)
+    const next=structuredClone(db)
+    const slots=next.cards.filter(c=>c.owner==null)
+    if(!slots.length)return send(409)
+    const c=slots[randomInt(slots.length)]
+    Object.assign(c,{owner:seat,title:title.trim(),quote:quote.trim(),version:id()})
+    if(receipt)(next.receipts??=[]).push(receipt)
+    save(next)
+    return send(201,{cardNumber:c.cardNumber,suit:c.suit,rank:c.rank})
+  }
+  const guestFiles=new Set(['/','/index.html','/desk.js','/desk.css','/key.js','/assets/islets/rail.webp'])
+  async function handle(req,res,guest){
+    res.setHeader('X-Frame-Options','DENY')
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     const send=(status,payload={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(payload))}
     try {
-      if(req.headers.host!==new URL(base).host || (req.headers.origin && req.headers.origin!==base))return send(403)
+      const expected=guest?guest.base:base
+      if(guest&&!party.active(guest))return send(403)
+      if(req.headers.host!==new URL(expected).host || (req.headers.origin && req.headers.origin!==expected))return send(403)
       const url=req.url
+      if(guest&&!guestFiles.has(url)&&!['/api/me','/api/share','/api/withdraw'].includes(url))return send(404)
+      if(!party&&url.startsWith('/party.'))return send(404)
       if(req.method==='GET' && files.has(url)){
         const file=files.get(url)
         const bytes=readFileSync(join(root,file))
@@ -76,24 +96,28 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       if(url==='/favicon.ico')return send(204)
       if(!url.startsWith('/api/'))return send(404)
       const key=req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1]
-      const seat=db.keys.indexOf(key), host=key===db.host
-      if(!host && seat<0)return send(401)
+      const seat=(guest?guest.tokens:db.keys).indexOf(key), host=!guest&&key===db.host
+      const manage=!!party&&!guest&&key===party.admin&&url.startsWith('/api/party/')
+      if(!manage&&!host && seat<0)return send(401)
       if(req.method==='GET'){
         if(url==='/api/table' && host)return send(200,table(db,demo))
-        if(url==='/api/me' && seat>=0)return send(200,{demo, name:db.aliases[seat],cards:db.cards.filter(c=>c.owner===seat)
+        if(url==='/api/me' && seat>=0)return send(200,{demo,tag:party?.tag,guest:!!guest, name:db.aliases[seat],cards:db.cards.filter(c=>c.owner===seat)
           .map(({cardNumber,suit,rank,title,quote,revealed,version})=>({cardNumber,suit,rank,title,quote,revealed,version}))})
         return send(403)
       }
       if(req.method!=='POST'|| req.headers['content-type']!=='application/json')return send(415)
       let raw=''
       req.setEncoding('utf8')
-      for await(const part of req){raw+=part;if(raw.length>4096)return send(413)}
+      for await(const part of req){raw+=part;if(raw.length>(manage?8192:4096))return send(413)}
       let input
       try {input=JSON.parse(raw)}catch{return send(400)}
       if(!input || typeof input!=='object'||Array.isArray(input))return send(400)
+      if(guest&&!party.active(guest))return send(403)
+      if(manage)return await party.route(url.slice('/api/party/'.length),input,send)
+      if(url==='/api/share'&&seat>=0)return submit({seat,title:input.title,quote:input.quote},send)
       // No awaits after taking the snapshot. One server process per directory.
       const next=structuredClone(db)
-      const {cardNumber,version,title,quote}=input
+      const {cardNumber,version}=input
       const card=next.cards.find(c=>c.cardNumber===cardNumber)
       if(url==='/api/reveal' && host) {
         if(!card?.title||version!==card.version||input.paperEdition!==db.edition||
@@ -104,15 +128,6 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
           ownerIndex:card.owner,ownerName:db.aliases[card.owner]})
       }
       if(seat<0)return send(403)
-      if(url==='/api/share'){
-        if(!valid(title,12)||title.includes('\n')||!valid(quote,360))return send(400)
-        const slots=next.cards.filter(c=>c.owner==null)
-        if(!slots.length)return send(409)
-        const c=slots[randomInt(slots.length)]
-        Object.assign(c,{owner:seat,title:title.trim(),quote:quote.trim(),version:id()})
-        save(next)
-        return send(201,{cardNumber:c.cardNumber,suit:c.suit,rank:c.rank})
-      }
       if(url==='/api/withdraw'){
         if(!card||card.owner!==seat)return send(403)
         if(card.revealed||card.version!==version)return send(409)
@@ -122,11 +137,14 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       }
       return send(403)
     }catch{return send(500)}
-  })
+  }
+  const party=control?invitations({...control,dir,aliases:db.aliases,host:db.host,keys:db.keys,receive:submit,read:()=>db,handle}):null
+  const server=http.createServer((req,res)=>handle(req,res))
+  if(party)server.on('close',party.stop)
   let base
   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve))
   base=origin||'http://127.0.0.1:'+server.address().port
-  return {server,base,host:db.host,keys:db.keys,aliases:db.aliases}
+  return {server,base,host:db.host,keys:db.keys,aliases:db.aliases,admin:party?.admin}
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const demo=process.argv.includes('--demo')
