@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hans">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-DahXg69knPfiY8GkNj0FrE7LdoGxnAKL6kE2AijtYb8='; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-27EikoKhVw2/9eUFPRqmS0ckLV6Wnhoz/tzri4hHIm4='; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>年度手记 · 岁末筑景</title>
 <style>:root{--paper:#fff1d4;--ink:#143b42;--brass:#92522d;--serif:'Songti SC','Noto Serif CJK SC',serif;color:var(--paper);font:16px/1.55 'PingFang SC',system-ui,sans-serif;background:#092633}
@@ -71,6 +71,22 @@ dialog p{overflow-wrap:anywhere;white-space:pre-wrap;max-height:30vh;overflow:au
 .actions,.ticket{flex-wrap:wrap}
 dialog{max-height:90dvh;overflow-y:auto}
 @media(max-width:520px){dialog{padding:20px}.options button{min-height:40px}.desk{padding:18px}header span{max-width:48%;text-align:right;letter-spacing:0}.actions{gap:7px}.actions button{font-size:14px}.meta{align-items:flex-start}}
+.desk>.top{flex-wrap:wrap}#jump{margin-left:auto;color:#fff5d9;background:#15535a}#jump:hover{background:#0b343d}
+@media(max-width:480px){.desk>.top:has(#jump:not([hidden])){gap:6px}.desk>.top:has(#jump:not([hidden]))>span{font-size:14px;letter-spacing:0}.desk>.top:has(#jump:not([hidden])) button{padding:8px;font-size:13px}}
+#manage{border-top:1px solid #c8a771;margin-top:24px;padding-top:18px}
+#sent{font-size:.88em;display:block;margin:18px auto 0;color:#6c482d}
+#audience,.fine{font-size:14px;color:#744224;line-height:1.65}
+#audience:empty{display:none}
+.ticket{align-items:baseline;gap:6px 12px}
+.ticket span{color:#80512d;font-size:14px}
+.ticket>div{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.ticket button{padding:8px;border-radius:12px;min-height:40px;font-size:14px}
+.ticket .pause{background:#e7cfaa80;color:#633616}
+.ticket .allow{background:#15535a;color:#fff5d9}
+.ticket.waiting{border-top:2px solid #ba853c}
+#original{height:88px;font-size:14px}
+@media(max-width:520px){.ticket>div{flex:1 0 100%}.ticket button{flex:1;padding:7px 4px}}
+@media(max-width:380px){.ticket button{font-size:13px}.ticket.waiting>div button:last-child{flex-basis:100%}}
 </style>
 
 
@@ -87,7 +103,7 @@ dialog{max-height:90dvh;overflow-y:auto}
     </div>
   </section>
   <section class="desk">
-    <div class="top"><span>✦　写下这一年</span><button id="import">从文件读入</button></div>
+    <div class="top"><span>✦　写下这一年</span><button id="jump" hidden>我的牌</button><button id="import">从文件读入</button></div>
     <input type="file" hidden accept=".txt" id="file">
     <div class="prompt"><h2 id="question">哪一刻，你真想按下暂停？</h2><button id="another">换个问题</button></div>
     <div class="options"><button id="coach">跟自己的 AI 复盘</button><button id="paste">粘贴草稿</button></div>
@@ -98,7 +114,12 @@ dialog{max-height:90dvh;overflow-y:auto}
     <div class="meta"><span id="hint" role="status">草稿只在此页，关闭前记得保存。</span><output id="count">0 / 360</output></div>
     <p class="boundary" id="boundary" hidden></p>
     <div class="actions"><button id="save">只存到本机</button><button id="share" class="hot">分享这张牌　→</button></div>
-    <div id="mine"></div>
+    <div id="manage" hidden tabindex="-1">
+      <div class="top"><span id="myLabel">我的牌</span><button id="update">刷新我的牌</button></div>
+      <p id="audience" role="status"></p>
+      <div id="mine"></div>
+    </div>
+    <button id="sent" hidden>管理已经寄出的牌</button>
   </section>
 </main>
 <dialog aria-labelledby="dialog-title">
@@ -113,19 +134,38 @@ dialog{max-height:90dvh;overflow-y:auto}
   <p id="feedback" role="status"></p>
   <div class="actions"><button id="done">关闭</button><button id="use" class="hot">复制</button></div>
 </dialog>
+<dialog id="letterChoice" aria-labelledby="letterTitle">
+  <h2 id="letterTitle">这张牌还想讲吗？</h2>
+  <p id="letterAudience"></p>
+  <label for="original">原来的故事回信</label>
+  <textarea id="original" maxlength="4600" autocomplete="off" spellcheck="false" placeholder="从私聊中复制最初那封 R2. 或 R1. 回信"></textarea>
+  <p class="fine" id="which" role="status"></p>
+  <p class="fine">把新回信私发给主持人，导入后生效。已经听过的话无法收回。重新同意时，请用最新邀请，并先确认谁在听。</p>
+  <div class="actions"><button id="closeLetter">取消</button><button id="pauseLetter">这张先不讲</button><button class="hot" id="allowLetter">同意给现在这桌看</button></div>
+</dialog>
 <script>window.invitation="";
 // Included only in the standalone invitation. Never calls the room service.
 ;(()=>{
   const data=window.invitation||location.hash.slice(1)
+  // Opening another invite in this tab may only change the fragment.
+  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()})
   if(location.hash){try{history.replaceState(null,'',location.pathname)}catch{}}
-  const [kind,tag,index,ticket,spki]=data.split('.')
-  const valid=/^I1\.[0-9A-F]{8}\.(?:[1-9]|10)\.[\w-]{32}\.[\w-]{392}$/.test(data)
+  const [kind,tag,index,ticket,spki,players,round,scope]=data.split('.')
+  const modern=kind==='I2'
+  const valid=modern?/^I2\.[0-9A-F]{8}\.(?:[1-9]|10)\.[\w-]{32}\.[\w-]{392}\.(?:[2-9]|10)\.[1-9]\d{0,8}\.[\w-]{32}$/.test(data)&&Number(index)<=Number(players):/^I1\.[0-9A-F]{8}\.(?:[1-9]|10)\.[\w-]{32}\.[\w-]{392}$/.test(data)
   const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
   window.letter={
     name:valid?'第 '+index+' 座岛':'个人草稿',
     status:valid?'场次 '+tag+' · 第 '+index+' 座岛':'未带邀请 · 只存本机',
-    valid,
-    async seal({title,quote}){
+    valid,modern:valid&&modern,
+    audience:valid&&modern?players+' 席 · 第 '+round+' 轮':'',
+    async seal({title,quote,action,original}){
+      let reference
+      if(action){
+        if(!valid||!modern||!['allow','pause'].includes(action)||!/^R[12]\.[\w-]{342}\.[\w-]{16}\.[\w-]+$/.test(original)||original.length>4096)throw Error('reference')
+        const bytes=Uint8Array.from(atob(original.split('.')[3].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+        reference=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
+      }
       if(!valid)throw Error('invitation')
       const rsa={name:'RSA-OAEP',hash:'SHA-256'}
       const bytes=Uint8Array.from(atob(spki.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
@@ -133,9 +173,9 @@ dialog{max-height:90dvh;overflow-y:auto}
       const aes=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt'])
       const iv=crypto.getRandomValues(new Uint8Array(12))
       const wrapped=await crypto.subtle.wrapKey('raw',aes,pk,rsa)
-      const body=new TextEncoder().encode(JSON.stringify({ticket,title,quote}))
+      const body=new TextEncoder().encode(JSON.stringify({ticket,scope,players:modern?Number(players):undefined,round:modern?Number(round):undefined,title,quote,action,reference}))
       const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,body)
-      return ['R1',encode(wrapped),encode(iv),encode(sealed)].join('.')
+      return [modern?'R2':'R1',encode(wrapped),encode(iv),encode(sealed)].join('.')
     }
   }
 })()
@@ -205,7 +245,7 @@ function openHelp(action,value=''){
   const paste=action==='paste',coach=action==='coach'
   $('modes').hidden=!coach
   $('helpTitle').textContent=coach?'跟自己的 AI 复盘':paste?'粘贴草稿':'回信已封好'
-  $('how').textContent=coach?'把这段话发给你常用的 AI。聊完后，复制两行草稿回来粘贴。':paste?'第一行写匿名线索，第二行起写想保留的原话。':'只把下面的回信私发给邀请你的人。对方导入后才会上桌，发出前请先核对场次。'
+  $('how').textContent=coach?'把这段话发给你常用的 AI。聊完后，复制两行草稿回来粘贴。':paste?'第一行写匿名线索，第二行起写想保留的原话。':'请私发给主持人，导入后才生效。请保留原来的故事回信，改主意时还用得上。'
   $('feedback').textContent=''
   buffer.value=value
   buffer.readOnly=!paste
@@ -232,61 +272,120 @@ function busy(active){
   document.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=active)
   if(!active)paint()
 }
+let me,sequence=0,latest
+const audienceOf=state=>state.players+' 席 · 第 '+state.round+' 轮'
 async function send(path,payload){
   busy(true)
   try{
     const card=await request(path,payload)
-    if(card.rank){
+    if(path==='/api/share'){
       title.value=quote.value=''
-      tell('已送上牌桌 · '+card.suit+card.rank+'，揭晓前可撤回。')
-    }else tell('已撤回，原话已回到编辑区。')
+      tell(card.rank?'已送上牌桌 · '+card.suit+card.rank+'，揭晓前可撤回。':'已交牌。主持人统一备牌后再上桌。')
+    }else if(path==='/api/withdraw')tell('已撤回，原话已回到编辑区。')
+    else tell(card.kind==='quiet'?'已收起，这张暂时不上桌。':card.kind==='queued'?'已同意，等主持人统一备牌。':'这张已回到牌桌。')
     try{await refresh()}catch{
       $('mine').replaceChildren()
-      tell(card.rank?'已分享，刷新后可查看牌号。':'已撤回，请保存草稿后刷新。')
+      tell('已保存这次操作，请刷新我的牌。')
     }
     return true
   }catch(e){
-    tell(e.message==='edition'?(path==='/api/share'?'52 张牌都已分出，请先保存草稿。':'牌已揭晓或有变动，请刷新核对。'):'没能确认结果，请先保存草稿，再刷新核对。')
+    if(['audience','edition','access'].includes(e.message))await update()
+    tell(e.message==='audience'?'听故事的人变了。请核对现在谁在听，再决定是否分享。':
+      e.message==='edition'&&path==='/api/share'?'52 张牌都已分出，请先保存草稿。':
+      e.message==='edition'||e.message==='access'?'牌或邀请有变动，请刷新我的牌再核对。':'没能确认结果，请保存草稿，联系主持人先不要揭晓。')
     return false
   }finally{busy(false)}
+}
+async function seal(payload){
+  busy(true)
+  try{
+    const reply=await window.letter.seal(payload)
+    if(!payload.action)latest={reply,title:payload.title}
+    openHelp('reply',reply)
+  }catch(e){tell(e.message==='reference'?'未能识别这封回信，请重新复制。':'浏览器无法加密。先保存草稿，再用系统浏览器打开原邀请。')}
+  finally{busy(false)}
 }
 $('share').onclick=()=>{
   const payload={title:title.value.trim(),quote:quote.value.trim()}
   if(!payload.title||!payload.quote)return tell('请填好线索和原话。')
   if(window.letter){
-    return ask('把这段话封进回信？',payload.title+'\n'+payload.quote,'请先删去不想透露的细节。主持人导入后可以读取原话，揭晓时整桌可见。回信发出后不能自行撤回。','生成加密回信',async()=>{
-      busy(true)
-      try{openHelp('reply',await window.letter.seal(payload))}catch{tell('浏览器无法加密。先保存草稿，再用系统浏览器打开原邀请。')}
-      finally{busy(false);paint()}
+    const scope=window.letter.audience
+    return ask('把这段话封进回信？',payload.title+'\n'+payload.quote,(scope?scope+'。请确认谁在听。':'')+'主持人导入后可以读取原话，揭晓时整桌可见。'+(scope?'改主意时请联系主持人。':'旧邀请不支持自行收起。'),'生成加密回信',()=>seal(payload))
+  }
+  if(!me)return
+  payload.scope=me.scope
+  const note=me.scope?audienceOf(me)+'。请先核对谁在听。主持人的电脑会保存原话。备牌后大家能看线索，揭晓后能看岛名和原话。':'线索和原话会保存到这场聚会的服务器。大家先看线索，揭晓后会看到岛名和原话。'
+  ask('把这张牌交给朋友猜？',payload.title+'\n'+payload.quote,note,'确认分享',()=>send('/api/share',payload))
+}
+function ticket(c,state){
+  const line=document.createElement('div')
+  line.className='ticket'
+  const summary=document.createElement('strong')
+  const status=document.createElement('span')
+  summary.textContent=(c.rank?c.suit+c.rank+'　':'')+c.title
+  status.textContent=({queued:'待备牌',ask:'听众有变化 · 等你决定',quiet:'已收起'})[c.visibility]||(c.revealed?'已揭晓':'待猜')
+  if(c.visibility==='ask')line.classList.add('waiting')
+  line.append(summary,status)
+  const controls=document.createElement('div')
+  const edit=document.createElement('button')
+  edit.textContent=c.revealed?'看原话':'撤回修改'
+  edit.onclick=()=>{
+    if(c.revealed)return ask(c.title,c.quote,'这张牌曾经揭晓。','读完了',()=>{})
+    ask('撤回这张牌？',c.title,'这张牌会退出牌桌。'+(title.value||quote.value?'当前草稿会被替换。':'')+'再次分享时可能换牌号。','撤回修改',async()=>{
+      if(await send('/api/withdraw',{cardNumber:c.cardNumber,version:c.version})){
+        title.value=c.title;quote.value=c.quote;paint()
+      }
     })
   }
-  ask('把这张牌交给朋友猜？',payload.title+'\n'+payload.quote,'线索和原话会保存到这场聚会的服务器。大家先看线索，主持人揭晓后会看到岛名和原话，届时无法撤回。','确认分享',()=>send('/api/share',payload))
+  controls.append(edit)
+  if(!state.demo){
+    const choice=(action,label)=>{
+      const el=document.createElement('button')
+      el.textContent=label
+      el.className=action
+      el.onclick=()=>{
+        const body={version:c.version,scope:state.scope,action}
+        if(action==='pause')return send('/api/choice',body)
+        const prompt=(state.scope?audienceOf(state)+'。请确认现在谁在听。':'')+
+          (c.revealed?'这张牌已经讲过。回到桌上时，岛名和原话会一起显示。':'揭晓之前，大家能看见线索。')
+        ask('让这桌人听这段吗？',c.title+'\n'+c.quote,prompt,'同意上桌',()=>send('/api/choice',body))
+      }
+      controls.append(el)
+    }
+    if(c.visibility!=='quiet')choice('pause',c.revealed&&c.visibility!=='ask'?'收起原话':'这张先不讲')
+    if(['quiet','ask'].includes(c.visibility))choice('allow',c.visibility==='ask'?'同意给这桌看':'重新上桌')
+  }
+  line.append(controls)
+  return line
 }
 async function refresh(){
-  const me=await request('/api/me')
+  const current=++sequence
+  const state=await request('/api/me')
+  if(current!==sequence)return
+  if(me&&state.scope!==me.scope)tell('听众有变化，请重新核对我的牌。')
+  me=state
   $('alias').textContent=me.name
   if(me.guest){$('boundary').hidden=false;$('boundary').textContent='同网连接未加密。请只在可信网络填写，分享后主持人电脑会保存原话。'}
-  $('status').textContent=(me.tag?'场次 '+me.tag+' · ':'')+(me.demo?'虚构排练　·　':'')+me.name+' 的手记'
-  $('mine').replaceChildren()
-  for(const c of me.cards){
-    const line=document.createElement('div')
-    line.className='ticket'
-    const summary=document.createElement('span')
-    summary.textContent=c.suit+c.rank+'　'+c.title+(c.revealed?' · 已揭晓':' · 待猜')
-    line.append(summary)
-    const edit=document.createElement('button')
-    edit.textContent=c.revealed?'看原话':'撤回修改'
-    edit.onclick=()=>{
-      if(c.revealed)return ask(c.title,c.quote,'这张牌已揭晓。','读完了',()=>{})
-      ask('撤回这张牌？',c.title,'这张牌会退出牌桌。'+(title.value||quote.value?'当前草稿会被替换。':'')+'再次分享时可能换牌号。','撤回修改',async()=>{
-        if(await send('/api/withdraw',{cardNumber:c.cardNumber,version:c.version})){
-          title.value=c.title;quote.value=c.quote;paint()
-        }
-      })
-    }
-    line.append(edit);$('mine').append(line)
-  }
+  $('status').textContent=(me.tag?'场次 '+me.tag+' · ':'')+(me.demo?'虚构排练　·　':'')+me.name+(me.tag?'':' 的手记')
+  $('manage').hidden=!me.cards.length
+  $('jump').hidden=me.demo||!me.cards.length
+  $('jump').textContent=me.cards.some(c=>c.visibility==='ask')?'确认我的牌':'我的牌'
+  $('update').hidden=me.demo
+  const waiting=me.cards.some(c=>c.visibility==='ask')
+  $('audience').textContent=(me.scope?audienceOf(me)+'。':'')+(waiting?'原来的牌已收起。没选的牌不会给现在这桌人看。':me.cards.some(c=>c.revealed)&&!me.demo?'收起后牌桌不再显示，已听过的话无法收回。':'')
+  $('mine').replaceChildren(...me.cards.map(c=>ticket(c,state)))
   document.querySelector('main').hidden=false
+}
+async function update(){
+  try{await refresh()}catch{
+    $('audience').textContent='没连上这场聚会。请让主持人先不要翻牌，再检查邀请和网络。'
+  }
+}
+$('update').onclick=update
+$('jump').onclick=async()=>{
+  await update()
+  if(!$('manage').hidden){$('manage').scrollIntoView({block:'start'});$('manage').focus({preventScroll:true})}
+  else tell('还没有交到这桌的牌。')
 }
 paint()
 if(window.letter){
@@ -295,7 +394,31 @@ if(window.letter){
   $('share').hidden=!window.letter.valid
   $('share').textContent='生成回信'
   $('boundary').hidden=false
-  $('boundary').textContent=window.letter.valid?'写完生成加密回信，私发给主持人。刷新会清空草稿，重新填写请打开原邀请。':'没有收到场次？可先写下并保存草稿，再从主持人发来的完整链接打开。'
+  $('boundary').textContent=window.letter.valid?(window.letter.audience?window.letter.audience+'。':'')+'写完生成加密回信，私发给主持人。刷新会清空草稿，重新填写请打开原邀请。':'没有收到场次？可先写下并保存草稿，再从主持人发来的完整链接打开。'
+  $('sent').hidden=!window.letter.modern
+  const choice=$('letterChoice')
+  $('sent').onclick=()=>{
+    $('letterAudience').textContent=window.letter.audience+' · '+window.letter.name
+    $('original').value=latest?.reply||''
+    $('which').textContent=latest?'已填入刚生成的「'+latest.title+'」。换一张请粘贴对应的原回信。':'只粘贴这张牌第一次寄出的回信。'
+    choice.showModal()
+  }
+  $('original').oninput=()=>{$('which').textContent='请核对这封回信和座位。'}
+  $('closeLetter').onclick=()=>choice.close()
+  for(const action of ['allow','pause'])$(action+'Letter').onclick=()=>{
+    const original=$('original').value.replace(/\s/g,'')
+    if(!/^R[12]\.[\w-]{342}\.[\w-]{16}\.[\w-]+$/.test(original)||original.length>4096){
+      $('which').textContent='请粘贴原来的完整回信。'
+      return
+    }
+    choice.close()
+    const payload={action,original}
+    if(action==='pause')return seal(payload)
+    ask('同意给现在这桌看？',window.letter.audience,'仅用于听众变动后重新确认。已揭晓的牌会直接显示原话。请先核对谁在听、原回信是哪一张。','生成确认回信',()=>seal(payload))
+  }
   document.querySelector('main').hidden=false
-}else refresh().catch(e=>{$('status').textContent=e.message==='access'?'请使用自己的手记链接打开。':'手记未能打开，请检查连接后刷新。'})
+}else{
+  refresh().catch(e=>{$('status').textContent=e.message==='access'?'请使用自己的手记链接打开。':'手记未能打开，请检查连接后刷新。'})
+  document.addEventListener('visibilitychange',()=>{if(me&&!me.demo&&!document.hidden&&!dialog.open)update()})
+}
 </script></body></html>
