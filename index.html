@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hans">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-BOebPoJOPwE4DSy9sfjyDLbi2aWtT1qn66cM7danC6I='; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-DahXg69knPfiY8GkNj0FrE7LdoGxnAKL6kE2AijtYb8='; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>年度手记 · 岁末筑景</title>
 <style>:root{--paper:#fff1d4;--ink:#143b42;--brass:#92522d;--serif:'Songti SC','Noto Serif CJK SC',serif;color:var(--paper);font:16px/1.55 'PingFang SC',system-ui,sans-serif;background:#092633}
@@ -119,7 +119,7 @@ dialog{max-height:90dvh;overflow-y:auto}
   const data=window.invitation||location.hash.slice(1)
   if(location.hash){try{history.replaceState(null,'',location.pathname)}catch{}}
   const [kind,tag,index,ticket,spki]=data.split('.')
-  const valid=/^I1\.[0-9A-F]{8}\.[1-7]\.[\w-]{32}\.[\w-]{392}$/.test(data)
+  const valid=/^I1\.[0-9A-F]{8}\.(?:[1-9]|10)\.[\w-]{32}\.[\w-]{392}$/.test(data)
   const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
   window.letter={
     name:valid?'第 '+index+' 座岛':'个人草稿',
