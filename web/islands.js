@@ -23,7 +23,10 @@ const scenery=[
  ['晚饭小镇','炊烟 · 长桌 · 暖炉','cottage',2,4],
  ['星轨高地','穹顶 · 星仪 · 远山','observatory',3,0],
  ['花开庭院','温室 · 花市 · 小院','greenhouse',0,2],
- ['风车工坊','磨坊 · 木工房 · 林地','atelier',2,3]
+ ['风车工坊','磨坊 · 木工房 · 林地','atelier',2,3],
+ ['潮汐船坞','船帆 · 栈桥 · 船坞','harbor',1,2],
+ ['落日花市','柑橘 · 摊车 · 串灯','greenhouse',2,0],
+ ['浮云营地','热气球 · 野餐 · 草坡','cottage',0,4]
 ];
 const weatherQuestion='给自己的岛选一种最像今年的天气。你最先想到的是哪一天？';
 const questions=[
@@ -98,14 +101,14 @@ function land(id){
 }
 function flyHome(){
  if(!findStory())throw Error('edition');
- s.flight={a:7,b:s.focus,id:Date.now(),at:PaperTable.miniature(face()).at,duration:2250};
+ s.flight={a:data.members.length,b:s.focus,id:Date.now(),at:PaperTable.miniature(face()).at,duration:2250};
  s.view='flight';
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return land();
  render();sync();chime();
 }
 async function openCard(){
  const c=face();
- if(!c||s.view!=='guess'||opening||refreshing||(!c.revealed && s.guess==null))return;
+ if(!c||s.view!=='guess'||opening||refreshing||(!c.revealed && data.members.length!==2 && s.guess==null))return;
  const source=data;
  opening=true;render();
  try{
@@ -176,16 +179,18 @@ function map(){
  s.flight=null;s.view='map';s.card=null;s.echoCard=null;s.pair=null;s.royal=null;s.story=0;s.inspect=null;picking=false;menu='';
 }
 function visit(i,bridge=false){
- if(!opening&&s.view==='guess'&&i<7&&!face()?.revealed){s.guess=i;render();return}
+ const n=data.members.length;
+ if(!Number.isInteger(i)||i<0||i>n)return;
+ if(!opening&&s.view==='guess'&&i<n&&!face()?.revealed){s.guess=i;render();return}
  if(opening||s.view==='guess'||s.view==='flight'||s.view==='link'&&s.flight)return;
- if(menu==='weather'){if(i<7){weatherFor=i;render()}return}
- if(i===7){showFire();return}
+ if(menu==='weather'){if(i<n){weatherFor=i;render()}return}
+ if(i===n){showFire();return}
  if(picking){
   if(i===s.focus){notice('再选一座岛接信。');return}
   respond(i);return;
  }
  if(bridge){
-  step(()=>{map();s.focus=i;s.pair=(i+1)%7;s.view='link';s.act=1;s.q=0;
+  step(()=>{map();s.focus=i;s.pair=(i+1)%n;s.view='link';s.act=1;s.q=0;
     s.flight={a:i,b:s.pair,id:Date.now(),duration:2250};
     if(!s.links.some(p=>p.includes(i)&&p.includes(s.pair)))s.links.push([i,s.pair]);
   },true);return;
@@ -355,14 +360,14 @@ function feature(){
 }
 function line(){
 
- if(menu==='weather')return btn('defaults','恢复七岛初景','thin')+btn('clear','全岛放晴')+btn('close','完成','hot');
+ if(menu==='weather')return btn('defaults','恢复初景','thin')+btn('clear','全岛放晴')+btn('close','完成','hot');
  const v=s.view,c=face(),cards=data.paper;
  const pick=cards?btn('pick',v==='map'?'选一张牌':'继续选牌','hot'):'';
  const goBack=btn('map','群岛全景','thin');
  const q=btn('question','换个问题');
  if(v==='flight')return '<span>✦　'+esc(PaperTable.describe(c))+'</span>'+btn('land','跳过飞行','thin');
  if(v==='guess')return '<strong>'+esc(PaperTable.describe(c))+' · '+esc(c.title)+'</strong>'+
-  '<span class="guessQ">'+(c.revealed?'已揭晓':s.guess==null?'这是谁的故事？':'我猜是 '+label(s.guess))+'</span>'+(c.revealed||s.guess!=null?btn('openCard',opening?'核对中…':c.revealed?'再飞一次':'揭晓','hot',opening):'<span class="call">点一座岛猜牌主</span>')+btn('pick','换牌','thin',opening);
+  '<span class="guessQ">'+(c.revealed?'已揭晓':s.guess==null?(data.members.length===2?'猜猜，哪一幕最难忘？':'这是谁的故事？'):'我猜是 '+label(s.guess))+'</span>'+(c.revealed||data.members.length===2||s.guess!=null?btn('openCard',opening?'核对中…':c.revealed?'再飞一次':'揭晓','hot',opening):'<span class="call">点一座岛猜牌主</span>')+btn('pick','换牌','thin',opening);
  if(v==='pick')return '';
  if(v==='visit')return pick+btn('send','请人回应')+btn('weather','换季节和天气')+
   ($('chart').dataset.mode==='flat'?'':s.inspect==null?btn('inspect','近看小岛'):btn('read','看故事'))+goBack;
@@ -407,7 +412,8 @@ function render(){
  $('sea').classList.toggle('withMenu',!!menu);
  $('heading').textContent='岁末筑景';
  const count=data.paper?.cards.filter(c=>c.revealed&&(s.view!=='flight'||s.card!==c.cardNumber)).length;
- $('edition').textContent=(data.demo?'虚构排练　':'群岛夜话　')+(data.paper?'已揭晓 '+count+' / 52':'岁末筑景');
+ const total=data.paper?.cards.filter(c=>c.title).length;
+ $('edition').textContent=(data.demo?'虚构排练　':data.members.length+' 人　')+(total?'已揭晓 '+count+' / '+total:'还没有故事牌');
  $('nav').innerHTML=
   (s.flight?'':btn('home','全景')+(s.view==='guess'?'':btn('more','•••','more')));
  $('nav').querySelector('.more')?.setAttribute('aria-label','更多操作');
@@ -440,9 +446,12 @@ async function reload(){
  refreshing=true;
  try{
   const fresh=await getRoom();
-  if(fresh.members.length!==7)throw Error();
   PaperTable.validate(fresh);
   if(data.paper?.edition!==fresh.paper?.edition)throw Error('edition');
+  if(fresh.members.length!==data.members.length){
+    // Rebuild camera, bridge picks and island anchors together. Keep the same room key.
+    map();s.focus=0;sync();location.reload();return;
+  }
   const inspected=s.view==='visit'?story()?.cardNumber:null;
   data=fresh;
   if(inspected)s.card=inspected;
@@ -569,7 +578,10 @@ document.addEventListener('keydown',e=>{
  const key=e.key;
  if(key==='Escape')return change(menu?'close':s.view==='zoom'||s.view==='invite'?'back':'map');
  if(e.target.closest('input,textarea')||s.view==='flight')return;
- if(/^[1-7]$/.test(key))visit(+key-1);
+ if(/^[0-9]$/.test(key)){
+  const i=key==='0'?9:Number(key)-1;
+  if(data.members[i])visit(i);
+ }
  else if(key==='ArrowRight'||key==='ArrowLeft'){
   if(['visit'].includes(s.view))change(key==='ArrowRight'?'next':'prev');
   else if(['fire','royal','link','end'].includes(s.view)&&!s.flight)turnQuestion(key==='ArrowRight'?1:-1);
@@ -583,13 +595,19 @@ async function enter(){
   try{old=JSON.parse(sessionStorage.getItem(cacheId))}catch{}
   data=await getRoom();
   PaperTable.validate(data);
-  if(data.members.length!==7)throw Error('offline');
   {
    s.spoken=data.members.flatMap((m,i)=>m.stories.some(a=>a.cardNumber)?[i]:[]);
    document.title=data.demo?'群岛夜话 · 虚构排练':'群岛夜话 · 岁末筑景';
-   if(old&&data.members[old.focus]&&old.sky?.length===7&&old.edition===data.paper?.edition){
+   if(old&&data.members[old.focus]&&Array.isArray(old.sky)&&old.edition===data.paper?.edition){
      s={...start(),...old,flight:null,inspect:null};
-     if(!s.seasons||s.seasons.length!==7)s.seasons=start().seasons;
+     const initial=start();
+     s.sky=initial.sky.map((v,i)=>data.members[i]?old.sky[i]??v:v);
+     s.seasons=initial.seasons.map((v,i)=>data.members[i]?old.seasons?.[i]??v:v);
+     s.spoken=s.spoken.filter(i=>data.members[i]);
+     s.links=s.links.filter(([a,b])=>data.members[a]&&data.members[b]);
+     for(const i in s.words)if(!data.members[i])delete s.words[i];
+     if(s.pair!=null&&!data.members[s.pair])map();
+     if(!data.members[s.guess])s.guess=null;
      if(!Number.isFinite(s.hour))s.hour=16.75;
      if(!old.layout&&s.sky.every(n=>!n))s.sky=start().sky;
      if(!old.layout||['invite','zoom'].includes(s.view))map();

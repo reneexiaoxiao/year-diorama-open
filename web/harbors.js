@@ -1,4 +1,4 @@
-// Seven handmade silhouettes for the shared valley builder. Coordinates are
+// Handmade silhouettes for the shared valley builder. Coordinates are
 // local to the village square. No names, quotes or card assignments live here.
 window.makeTownSquare = function makeTownSquare(T, kit, home, animate, hour){
   const {mat,addM}=kit;
@@ -250,6 +250,61 @@ window.makeTownSquare = function makeTownSquare(T, kit, home, animate, hour){
     ball(palette,0,0,0,[.37,.276,.056],cream);
     for(let k=0;k<4;k++)ball(palette,cos(k)*.231,sin(k)*.143,.061,.058,[red,turquoise,copper,ink][k]);
   }
-  [postOffice,lightHouse,summit,supper,orrery,conservatory,windmill][home]();
+  function boatyard(){
+    for(let j=0;j<11;j++)box(g,0,.08,(j-5)*.14,1.94,.13,.127,j%2?wood:copper);
+    const ship=group(g,0,.29);
+    ship.rotation.y=-.19;
+    ball(ship,0,0,0,[.99,.26,.4],turquoise);
+    box(ship,0,.12,0,1.72,.07,.62,gold);
+    pole(ship,[0,0,0],[0,2.17,0],.043,wood);
+    for(const side of [-1,1]){
+      const a=new T.Shape();
+      a.moveTo(.06*side,.28);a.lineTo(side*.92,.37);
+      a.quadraticCurveTo(side*.36,1.16,side*.06,1.87);a.closePath();
+      const sail=addM(ship,new T.ExtrudeGeometry(a,{depth:.032,bevelEnabled:false}),side<0?white:cream,[0,0,.04]);
+      sail.rotation.y=.14*side;
+    }
+    box(ship,.18,2.04,.04,.4,.2,.06,red);
+    hoop(ship,.44,.04,.384,.184,.047,white);
+    for(const x of [-.85,.85]){
+      drum(g,x,.36,.68,.053,.056,.72,wood,8);
+      ball(g,x,.75,.68,.10,lamp);
+    }
+    animate.push(t=>ship.rotation.z=.04*sin(t*1.33));
+  }
+  function market(){
+    const orange=mat(0xee7925);
+    for(const side of [-1,1]){
+      const wheel=group(g,side*.71,.31,.42);
+      hoop(wheel,0,0,0,.28,.052,wood);
+      for(let j=0;j<4;j++)box(wheel,0,0,0,.04,.55,.05,gold).rotation.z=j*pi/4;
+      for(const z of [-.35,.34])pole(g,[.77*side,.21,z],[.77*side,1.42,z],.036,wood);
+    }
+    box(g,0,.51,0,1.9,.32,.84,turquoise);
+    box(g,0,.71,0,2,.08,.91,gold);
+    for(let j=-4;j<=4;j++){
+      const x=j*.222,m=j%2?red:cream;
+      for(const d of [-1,1])box(g,x,1.56,d*.32,.222,.09,.74,m).rotation.x=d*.36;
+      ball(g,x,1.36,.66,[.111,.142,.04],m);
+      for(let k=-1;k<=1;k++)ball(g,x,.826,.257*k,.121,k===0?gold:orange);
+    }
+    lineLights(g,[-.84,1.29,.41],[.84,1.29,.41],.13,6);
+  }
+  function balloon(){
+    const sky=group(g,-.22,.93,-.06);
+    for(let j=0;j<12;j++){
+      const a=j*tau/12;
+      ball(sky,.418*cos(a),1,.418*sin(a),[.267,.79,.267],[red,white,gold,white][j%4]);
+    }
+    drum(sky,0,.46,0,.426,.234,.4,turquoise);
+    drum(sky,0,.25,0,.265,.265,.073,gold);
+    ball(sky,0,.14,0,.115,lamp);
+    box(sky,0,-.22,0,.48,.31,.48,wood);
+    for(const x of [-.21,.21])for(const z of [-.21,.21])
+      pole(sky,[x,-.14,z],[x,.31,z],.016,copper);
+    const tent=kit.buildCampTent(.76,0xe8a437);tent.position.set(.55,0,.43);g.add(tent);
+    animate.push(t=>{sky.position.y=.96+.13*sin(.92*t);sky.rotation.y=.17*t});
+  }
+  [postOffice,lightHouse,summit,supper,orrery,conservatory,windmill,boatyard,market,balloon][home]();
   return g;
 };

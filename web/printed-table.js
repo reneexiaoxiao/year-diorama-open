@@ -10,6 +10,8 @@ const mark=i=>{
 const face=(data,n)=>data.paper?.cards.find(c=>c.cardNumber===n);
 const same=(a,b)=>a&&b&&a.cardNumber===b.cardNumber&&a.suitCode===b.suitCode&&a.rank===b.rank&&a.suit===b.suit;
 function validate(data){
+ if(!Array.isArray(data.members)||data.members.length<2||data.members.length>10||
+    data.members.some((m,i)=>m.home!==i))throw Error('edition');
  const p=data.paper;
  if(!p)return;
  const seen=new Set();
@@ -35,8 +37,9 @@ function grid(data,s,busy,btn,esc){
  const cards=data.paper.cards;
  const current=face(data,s.card);
  const open=cards.filter(c=>c.revealed).length;
+ const total=cards.filter(c=>c.title).length;
  const flying=s.view==='flight';
- let html='<div class="spread"><h2>抽到了哪张牌？</h2><small>'+open+' / 52 已揭晓</small>'+btn('map','收起','thin')+'</div><div class="paperGrid">';
+ let html='<div class="spread"><h2>抽到了哪张牌？</h2><small>'+(total?open+' / '+total+' 已揭晓':'还没有故事牌，先抽一张王聊聊')+'</small>'+btn('map','收起','thin')+'</div><div class="paperGrid">';
  for(const [j,[,symbol,name]] of suits.entries()){
   const row=cards.slice(j*13,j*13+13);
   html+='<div class="suitBand'+(row[0].redSuit?' warm':'')+'" role="group" aria-label="'+name+'">'+
@@ -47,7 +50,7 @@ function grid(data,s,busy,btn,esc){
        '" data-do="card'+c.cardNumber+'" class="rankKey'+(c.revealed?' read':'')+'"'+(!c.title||busy||flying?' disabled':'')+'>'+c.rank+'</button>';
    }).join('')+'<span class="suitCount" aria-hidden="true">'+row.filter(c=>c.revealed).length+'/13</span></div></div>';
  }
- html+='</div><small>亮牌可抽 · 下划线表示已揭晓 · 灰牌还没有故事</small>';
+ html+='</div><small>'+(total?'亮牌可抽 · 下划线表示已揭晓 · 灰牌还没有故事':'已收回信？回到全景，点「••• → 同步牌桌」。')+'</small>';
  if(data.royals.length===2)html+='<div class="pair jokerPair">'+
   btn('royal0','<b>JOKER</b>'+'大王 · 围炉',s.view==='royal'&&s.royal===0?'active':'',busy||flying)+
   btn('royal1','<b>JOKER</b>'+'小王 · 明年',s.view==='royal'&&s.royal===1?'active':'',busy||flying)+'</div>';

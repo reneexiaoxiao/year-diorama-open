@@ -12,14 +12,54 @@ function button(label,fn){
   const el=document.createElement('button')
   el.textContent=label;el.onclick=fn;return el
 }
+function showPlayers(){
+  const n=info.aliases.length
+  if(!$('players').childElementCount){
+    for(let count=2;count<=info.capacity;count++){
+      const el=button(count,()=>setPlayers(count))
+      el.setAttribute('aria-label',count+' 人')
+      $('players').append(el)
+    }
+  }
+  for(const el of $('players').children){
+    const count=Number(el.textContent)
+    el.setAttribute('aria-pressed',String(count===n))
+    el.disabled=count<info.minimum
+  }
+  $('limit').textContent=info.minimum>2?'前 '+info.minimum+' 个座位已保留，已有邀请仍然有效。':''
+}
+function held(i){
+  if(i+1>info.minimum){info.minimum=i+1;showPlayers()}
+}
+async function setPlayers(count){
+  if(count===info.aliases.length||$('players').getAttribute('aria-busy')==='true')return
+  $('players').setAttribute('aria-busy','true')
+  let message=''
+  try{
+    info=await post('players',{count,previous:info.aliases.length})
+    message='已留 '+count+' 个座位。已打开的牌桌请点「同步牌桌」。'
+  }catch{
+    try{
+      info=await post('status')
+      message='座位有变动，已刷新。请核对人数。'
+    }catch{message='人数未确认，请刷新组局台。'}
+  }finally{
+    $('players').setAttribute('aria-busy','false')
+    render()
+    $('limit').textContent=message+' '+$('limit').textContent
+  }
+}
 function render(){
   reset()
-  $('tag').textContent='场次 '+info.tag+' · 仅主持人'
+  index=Math.min(index,info.aliases.length-1)
+  showPlayers()
+  $('submitted').textContent=info.counts.filter(Boolean).length+' / '+info.aliases.length+' 人已交牌'
+  $('tag').textContent=info.tag+' · 仅主持人'
   $('label').textContent='第 '+(index+1)+' 座岛 · '+info.aliases[index]
   $('seats').replaceChildren(...info.aliases.map((name,i)=>{
-    const el=button('',()=>{index=i;if(tab==='receive')tab='remote';render()})
+    const el=button('',()=>{index=i;if(tab==='receive')tab='remote';render();$('seats').children[i].focus({preventScroll:true})})
     el.setAttribute('aria-pressed',String(index===i))
-    for(const [tag,text] of [['i','0'+(i+1)],['strong',name],['span',info.counts[i]?info.counts[i]+' 张牌':'待填写']]){
+    for(const [tag,text] of [['i',String(i+1).padStart(2,'0')],['strong',name],['span',info.counts[i]?info.counts[i]+' 张牌':'待填写']]){
       const part=document.createElement(tag);part.textContent=text;el.append(part)
     }
     return el
@@ -42,7 +82,7 @@ function render(){
   const before=epoch
   post('wifi',{index}).then(({href,qr})=>{
     if(before!==epoch)return
-    wifiLink=href
+    held(index);wifiLink=href
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.setAttribute('viewBox',[-4,-4,qr.length+8,qr.length+8].join(' '))
     svg.style.background='white';svg.setAttribute('shape-rendering','crispEdges')
@@ -63,7 +103,8 @@ async function openHere(action){
   const popup=window.open('about:blank','_blank')
   if(!popup)return notice('浏览器拦截了新标签页，请允许此页弹窗。')
   popup.opener=null
-  try{popup.location.replace((await post(action,{index})).href)}catch{popup.close();notice('无法打开，请检查组局服务。')}
+  const i=index
+  try{popup.location.replace((await post(action,{index:i})).href);if(action==='local')held(i)}catch{popup.close();notice('无法打开，请检查组局服务。')}
 }
 for(const key of ['remote','wifi','receive'])$(key).onclick=()=>{tab=key;render()}
 $('refresh').onclick=()=>manage('status')
@@ -77,7 +118,7 @@ $('link').onclick=async()=>{
     const {href}=await post('invite',{index})
     if(epoch!==before)return
     if(!href)return notice('本场只使用文件，请下载离线邀请。')
-    await copy(href,info.aliases[index])
+    held(index);await copy(href,info.aliases[index])
   }catch{notice('未能生成邀请。请检查电脑上的组局服务。')}
 }
 $('html').onclick=async()=>{
@@ -85,6 +126,7 @@ $('html').onclick=async()=>{
   try{
     const {html}=await post('letter',{index})
     if(epoch!==before)return
+    held(index)
     const a=document.createElement('a')
     a.download='岁末筑景-'+info.tag+'-岛'+(index+1)+'.html'
     a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));a.click()

@@ -3,7 +3,7 @@
   const data=window.invitation||location.hash.slice(1)
   if(location.hash){try{history.replaceState(null,'',location.pathname)}catch{}}
   const [kind,tag,index,ticket,spki]=data.split('.')
-  const valid=/^I1\.[0-9A-F]{8}\.[1-7]\.[\w-]{32}\.[\w-]{392}$/.test(data)
+  const valid=/^I1\.[0-9A-F]{8}\.(?:[1-9]|10)\.[\w-]{32}\.[\w-]{392}$/.test(data)
   const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
   window.letter={
     name:valid?'第 '+index+' 座岛':'个人草稿',

@@ -1,16 +1,27 @@
 header{max-width:1400px;margin:auto}
 body{background:radial-gradient(ellipse at 18% 30%,#246b72 0%,transparent 48%),linear-gradient(130deg,#113e49,#061c2b)}
 main{grid-template-columns:44% 51%;gap:5%;max-width:1160px;align-items:start;padding-top:4vh}
-h1{width:100%;position:static;font:700 clamp(25px,3vw,39px)/1.5 var(--serif);margin:6px 0 25px}
-.title small{color:#ffde9e;letter-spacing:.33em;padding:0}
+h1{width:100%;position:static;font:700 clamp(25px,3vw,39px)/1.5 var(--serif);margin:0 0 16px}
+.countLabel{display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap;margin:0 0 9px}
+.countLabel strong{font:600 18px var(--serif)}
+.countLabel span,#limit{font-size:14px;color:#f6deaf}
+#players{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;border-radius:16px;background:#051f2f66;padding:4px;margin-bottom:18px}
+#players button{padding:0;height:42px;font:600 19px Georgia,serif;border:1px solid transparent;border-radius:12px;color:#ffefd4}
+#players button:enabled:hover{border-color:#f4d098;color:#fff;background:#0e3547}
+#players button[aria-pressed=true]{background:linear-gradient(#bf5036,#8b271e);color:#ffe2a9;box-shadow:inset 0 0 0 2px #9b3526,inset 0 0 0 3px #ffca80;border-color:#f7b064}
+#players button:disabled{opacity:.45}
+#limit{margin:-8px 0 15px;line-height:1.5}
+#limit:empty{display:none}
+.guestbook :focus-visible{outline-color:#ffe79f}
+#seats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .guestbook{padding:18px 12px}
 #seats{display:grid;gap:6px}
-#seats button, .bottom{display:flex;align-items:center;gap:20px;justify-content:space-between}
-#seats button{color:#fff3dc;border-radius:12px;padding:9px 18px;border:1px solid transparent;text-align:left;background:#09263262}
+#seats button, .bottom{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#seats button{color:#fff3dc;border-radius:12px;padding:12px 14px;border:1px solid transparent;text-align:left;background:#09263262}
 #seats button[aria-pressed=true]{color:#183f43;background:#ffe4af;border-color:#fad180}
 #seats button:hover{border-color:#ffe4af}
-#seats strong{flex:1;font:700 20px var(--serif)}
-#seats span{font-size:14px;letter-spacing:.07em}
+#seats strong{flex:1;white-space:normal;overflow-wrap:anywhere;font:700 19px var(--serif)}
+#seats span{font-size:14px;letter-spacing:.03em}
 #seats i{font:500 16px Georgia;opacity:.8}
 .bottom{color:#ffe0aa;margin:16px 0 8px}
 .bottom button{font-size:14px;color:#ffedca;border-color:#f7d9a845}
@@ -31,4 +42,8 @@ h1{width:100%;position:static;font:700 clamp(25px,3vw,39px)/1.5 var(--serif);mar
 .art{display:block;width:min(260px,80%);margin:5px auto -25px;filter:drop-shadow(0 8px 10px #4e351d22)}
 #message{height:128px;margin-bottom:18px}
 #gate{margin:12vh auto;text-align:center;max-width:90vw}
-@media(max-width:880px){main{display:flex;flex-direction:column;padding-top:0;gap:10px}.guestbook,.desk{width:100%}.title h1{margin-bottom:12px}#seats{grid-template-columns:1fr 1fr}#seats button{gap:8px;padding:10px}#seats strong{font-size:16px;white-space:normal;word-break:break-all}#seats i{display:none}.desk{padding:22px}#options button{font-size:14px;padding:8px 10px}.guestbook{padding:0 14px}}
+@media(max-width:880px){main{display:flex;flex-direction:column;padding-top:0;gap:10px}.guestbook,.desk{width:100%}.title h1{margin-bottom:12px}#seats{grid-template-columns:1fr 1fr}#seats button{gap:8px;padding:10px}#seats strong{font-size:16px;white-space:normal;word-break:break-all}#seats i{font-size:13px}.desk{padding:22px}#options button{font-size:14px;padding:8px 10px}.guestbook{padding:0 14px}}
+
+@media(max-width:1050px){#players{gap:2px}#seats button{gap:7px;padding:11px 9px}#seats span{font-size:13px}}
+@media(max-width:430px){.countLabel span,#limit{font-size:13px}.countLabel strong{font-size:16px}#players button{height:40px;font-size:17px}#seats button{gap:5px;padding:10px 8px}#seats strong{font-size:16px}#options{gap:4px}#options button{padding:8px 6px}.top{gap:6px}#label{font-size:15px;overflow-wrap:anywhere}}
+@media(max-width:360px){#seats i{display:none}.guestbook{padding:0 6px}#options button{font-size:13px}.seal{flex:none}header{font-size:17px}}

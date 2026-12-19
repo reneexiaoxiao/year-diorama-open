@@ -1,5 +1,5 @@
 // A made-up archipelago. No imports from personal archives.
-export const names = ['纸鲸','松果','云雀','海盐','灯芯','栗壳','小桨']
+export const names = ['纸鲸','松果','云雀','海盐','灯芯','栗壳','小桨','星砂','橘灯','风铃']
 export const fables = [
   ['借一阵风','我去风铺借了一阵南风，回家发现帆布袋里多了两片云。'],
   ['失眠的钟','修好镇上的钟以后，它每晚都要多聊十分钟才肯睡。'],

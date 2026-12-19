@@ -1,7 +1,7 @@
 import http from 'node:http'
 import {networkInterfaces} from 'node:os'
 import {randomBytes, generateKeyPairSync, createPublicKey, webcrypto, createHash} from 'node:crypto'
-import {readFileSync, writeFileSync, existsSync} from 'node:fs'
+import {readFileSync, writeFileSync, existsSync, renameSync} from 'node:fs'
 import {join} from 'node:path'
 import qr from 'qrcode-generator'
 
@@ -33,13 +33,20 @@ function matrix(url){
   const row=(_,i)=>Array.from({length:code.getModuleCount()},(_,j)=>+code.isDark(i,j)).join('')
   return Array.from({length:code.getModuleCount()},row)
 }
-function mailbox(dir){
+function mailbox(dir,capacity){
   const file=join(dir,'mailbox.json')
   if(!existsSync(file)){
     const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
-    writeFileSync(file,JSON.stringify({secret:privateKey.export({format:'jwk'}),tickets:Array.from({length:7},key)}),{mode:0o600,flag:'wx'})
+    writeFileSync(file,JSON.stringify({secret:privateKey.export({format:'jwk'}),tickets:Array.from({length:capacity},key)}),{mode:0o600,flag:'wx'})
   }
   const {secret,tickets}=JSON.parse(readFileSync(file))
+  if(tickets.length<capacity){
+    // Preserve the private key and every earlier ticket, including pending letters.
+    const tmp=file+'.'+key()
+    while(tickets.length<capacity)tickets.push(key())
+    writeFileSync(tmp,JSON.stringify({secret,tickets}),{flag:'wx',mode:0o600})
+    renameSync(tmp,file)
+  }
   const publicKey=createPublicKey({key:secret,format:'jwk'}).export({type:'spki',format:'der'}).toString('base64url')
   const rsa={name:'RSA-OAEP',hash:'SHA-256'}
   const {subtle}=webcrypto
@@ -63,7 +70,7 @@ function mailbox(dir){
 
 // All controls live on the organizer's loopback server. The Wi-Fi server gets only
 // temporary seat tokens, never the host/admin token or the persistent seat tokens.
-export function invitations({dir,aliases,host,keys,receive,read,handle,getAddresses=addresses,letterPage=''}){
+export function invitations({dir,host,capacity,minimum,reserve,resize,receive,read,handle,getAddresses=addresses,letterPage=''}){
   const admin=key()
   const tag=createHash('sha256').update(read().edition).digest('hex').slice(0,8).toUpperCase()
   let lan=null,pending=false,box
@@ -78,7 +85,7 @@ export function invitations({dir,aliases,host,keys,receive,read,handle,getAddres
     if(pending||lan||!getAddresses().includes(ip))throw Error('network')
     pending=true
     try{
-      const guest={tokens:keys.map(key)}
+      const guest={tokens:Array.from({length:capacity},key)}
       guest.server=http.createServer((req,res)=>handle(req,res,guest))
       await new Promise((ok,fail)=>guest.server.once('error',fail).listen(0,ip,ok))
       guest.base='http://'+ip+':'+guest.server.address().port
@@ -88,14 +95,19 @@ export function invitations({dir,aliases,host,keys,receive,read,handle,getAddres
     }finally{pending=false}
   }
   function status(){
-    const cards=read().cards
-    return {tag,aliases,addresses:getAddresses(),expires:lan?.expires||0,
+    const {aliases,cards}=read()
+    return {tag,aliases,minimum:minimum(),capacity,addresses:getAddresses(),expires:lan?.expires||0,
       counts:aliases.map((_,i)=>cards.filter(c=>c.owner===i).length),
       used:cards.filter(c=>c.title).map(c=>c.suit+c.rank)}
   }
   async function route(path,input,send){
     const i=input.index
     if(path==='status')return send(200,status())
+    if(path==='players'){
+      if(!Number.isInteger(input.count)||input.count<2||input.count>capacity)return send(400)
+      if(input.previous!==read().keys.length||!resize(input.count))return send(409)
+      return send(200,status())
+    }
     if(path==='table')return send(200,{href:'/islands.html#'+host})
     if(path==='stop'){stop();return send(200,status())}
     if(path==='lan'){
@@ -103,20 +115,24 @@ export function invitations({dir,aliases,host,keys,receive,read,handle,getAddres
       return send(200,status())
     }
     if(path==='receive'){
-      const opened=await (box??=mailbox(dir)).open(input.reply)
+      const opened=await (box??=mailbox(dir,capacity)).open(input.reply)
       if(!opened)return send(400)
       return receive(opened,send)
     }
-    if(!Number.isInteger(i)||i<0||i>6)return send(400)
+    const {keys}=read()
+    if(!Number.isInteger(i)||i<0||i>=keys.length)return send(400)
+    if(!['local','wifi','letter','invite'].includes(path)||path==='wifi'&&!lan)return send(400)
+    if(path==='invite'&&!letterPage)return send(200,{href:''})
+    reserve(i)
     if(path==='local')return send(200,{href:'/#'+keys[i]})
     if(path==='wifi'&&lan){
       const href=lan.base+'/#'+lan.tokens[i]
       return send(200,{href,qr:matrix(href)})
     }
-    const invitation=(box??=mailbox(dir)).invite(i,tag)
+    const invitation=(box??=mailbox(dir,capacity)).invite(i,tag)
     if(path==='letter')return send(200,{html:invitePage(invitation)})
     if(path==='invite'){
-      const href=letterPage?letterPage+'#'+invitation:''
+      const href=letterPage+'#'+invitation
       return send(200,{href})
     }
     return send(400)

@@ -16,9 +16,9 @@ if(major<22||major===22&&minor<14)fail('需要 Node.js 22.14 或更高版本。'
 if(args.includes('--list')){
   const list=existsSync(rooms)?readdirSync(rooms).filter(x=>/^[a-f0-9]{12}$/.test(x)&&existsSync(join(rooms,x,'table.json'))):[]
   for(const name of list){
-    const {edition,cards}=JSON.parse(readFileSync(join(rooms,name,'table.json')))
+    const {edition,cards,aliases}=JSON.parse(readFileSync(join(rooms,name,'table.json')))
     const {createHash}=await import('node:crypto')
-    console.log(name,'场次',createHash('sha256').update(edition).digest('hex').slice(0,8).toUpperCase(),cards.filter(c=>c.title).length+' 张牌')
+    console.log(name,'场次',createHash('sha256').update(edition).digest('hex').slice(0,8).toUpperCase(),aliases.length+' 人',cards.filter(c=>c.title).length+' 张牌')
   }
   if(!list.length)console.log('这台电脑还没有场次。')
   process.exit(0)
@@ -27,9 +27,12 @@ const demo=args.includes('--demo')
 const solo=args.includes('--solo'),source=args.indexOf('--draft')
 if((solo&&(demo||args.includes('--resume')))||(source>=0&&(!solo||!args[source+1])))fail('个人草稿请用 --solo --draft 文件路径。')
 const at=args.indexOf('--resume')
+const pos=args.indexOf('--players')
+if(pos>=0&&(solo||at>=0||args.lastIndexOf('--players')!==pos||!/^([2-9]|10)$/.test(args[pos+1])))fail('新聚会请用 --players 2 到 --players 10。继续原场次请在组局台调整人数。')
+const players=pos>=0?Number(args[pos+1]):undefined
 if(at>=0&&(demo||!/^[a-f0-9]{12}$/.test(args[at+1]||'')))fail('请用 node start.mjs --list 查看可继续的场次。')
 const name=at>=0?args[at+1]:randomBytes(6).toString('hex')
-if(args.some((a,i)=>!['--resume','--demo','--open','--check','--solo','--draft'].includes(a)&&!(at>=0&&i===at+1)&&!(source>=0&&i===source+1)))fail('可用参数 --solo、--draft、--demo、--resume 编号、--open、--check 或 --list。')
+if(args.some((a,i)=>!['--resume','--demo','--open','--check','--solo','--draft','--players'].includes(a)&&!(pos>=0&&i===pos+1)&&!(at>=0&&i===at+1)&&!(source>=0&&i===source+1)))fail('可用参数 --players 人数、--solo、--draft、--demo、--resume 编号、--open、--check 或 --list。')
 const dir=join(rooms,name)
 if(at>=0&&!existsSync(join(dir,'table.json')))fail('没找到这个场次，请用 node start.mjs --list 查看。')
 const deps=JSON.parse(readFileSync('package.json')).dependencies
@@ -68,7 +71,7 @@ async function startParty(){
     writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})
     process.on('exit',()=>{try{unlinkSync(lock)}catch{}})
   }
-  const app=await launch({dir,demo,control:demo?undefined:{letterPage},aliases:process.env.ISLAND_NAMES?.split(',')})
+  const app=await launch({dir,demo,players,control:demo?undefined:{letterPage},aliases:process.env.ISLAND_NAMES?.split(',')})
   const urls=demo?[app.base+'/#'+app.keys[0],app.base+'/islands.html#'+app.host]:[app.base+'/party.html#'+app.admin]
   console.log(demo?'虚构排练 · 不保存':'场次存档 '+name+' · 下次用 node start.mjs --resume '+name+' --open')
   if(args.includes('--open'))urls.forEach(open)

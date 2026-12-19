@@ -7,6 +7,7 @@ window.makeTide = function(root,go,done,onFlat) {
   let w=0,h=0,k=1,model,points=[],last=-1,engine,raf,disposed=false;
   let phase=16.75, key='', layoutKey='', flat=false, elapsed=0, tickAt=0, landedAt=0, flightId, needHome=false;
   const tags=[], route=new Map();
+  const hub=()=>model.lands.length-1;
   let seed=45271;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const noise=Array.from({length:192},()=>[rand(),rand(),rand(),rand()]);
@@ -29,7 +30,7 @@ window.makeTide = function(root,go,done,onFlat) {
     key=sig;
     for(const pin of pins){
       if(pin.kind==='bridge')continue;
-      const i=pin.kind==='hub'?7:Number(pin.key.slice(1));
+      const i=pin.kind==='hub'?hub():Number(pin.key.slice(1));
       const p=point([pin.xPct,pin.yPct]);
       p.stops=(pin.stops||[]).map(point);
       points[i]=p;
@@ -41,7 +42,7 @@ window.makeTide = function(root,go,done,onFlat) {
       if(!p||!tags[i])continue;
       const el=tags[i], stops=p.stops;
       p.width=stops.length>1?Math.max(w*.115,Math.hypot(stops[0].x-stops[6].x,stops[0].y-stops[6].y)*1.32):Math.min(w*.208,h*.419);
-      const lift=i===7?p.width*.21:p.width*.218;
+      const lift=i===hub()?p.width*.21:p.width*.218;
       const top=clamp(p.y+lift,14,h-16);
       el.hidden=p.x<0||p.x>w||p.y<0||p.y>h;
       el.style.transform='translate('+p.x.toFixed(2)+'px,'+top.toFixed(2)+'px) translate(-50%,-15%)';
@@ -62,11 +63,16 @@ window.makeTide = function(root,go,done,onFlat) {
   function projectFlat(){
     if(!flat||!model||!w)return;
     const f=Math.min(w/1500,h/867);
-    const shifts=[[0,-257],[438,-161],[545,51],[243,229],[-243,229],[-545,51],[-438,-161],[0,0]];
+    const count=hub();
+    const shifts=Array.from({length:count},(_,i)=>{
+      const a=(count===2?pi+.42:-pi/2+(count%2===0?pi/count:0))+(i/count)*TAU;
+      return [cos(a)*(count===2?450:557),sin(a)*257];
+    });
+    shifts.push([0,0]);
     points=shifts.map(([sx,sy])=>({x:w/2+sx*f,y:h/2+sy*f,stops:[]}));
     for(const img of root.querySelectorAll('.fallback')){
       const p=points[+img.dataset.pin];
-      Object.assign(img.style,{left:p.x+'px',top:p.y+'px',width:291*f+'px'});
+      Object.assign(img.style,{left:p.x+'px',top:p.y+'px',width:(count>8?231:count<=3?337:291)*f+'px'});
     }
     placeTags();
   }
@@ -77,7 +83,7 @@ window.makeTide = function(root,go,done,onFlat) {
     model.lands.forEach((seat,i)=>{
       const island=document.createElement('img');
       island.className='fallback';island.alt='';
-      island.src='assets/islets/'+(i===7?'fire':seat.scenery)+'.webp';
+      island.src='assets/islets/'+(i===hub()?'fire':seat.scenery)+'.webp';
       root.prepend(island);
       island.dataset.pin=i;
     });
@@ -89,12 +95,12 @@ window.makeTide = function(root,go,done,onFlat) {
     try {
         engine=Diorama3DEngine.mountSquadArchipelago(canvas,{
           gathering:{square:window.makeTownSquare,keepsake:window.makeKeepsake},timeOfDay:'sunset',activeNodeKey:'hub',
-          members:m.lands.slice(0,7).map((seat,i)=>({id:'m'+i,nickname:seat.name,home:seat.home,
+          members:m.lands.slice(0,-1).map((seat,i)=>({id:'m'+i,nickname:seat.name,home:seat.home,
             season:seat.season,sky:seat.sky,submittedCount:1})),
           onProjectPins:project,onSelectNode(id){
-            if(id==='hub')go(7);
-            else if(/^m[0-6]$/.test(id))go(Number(id.slice(1)));
-            else if(/^bridge-[0-6]$/.test(id))go(+id.slice(-1),true);
+            if(id==='hub')go(hub());
+            else if(/^m[0-9]$/.test(id))go(Number(id.slice(1)));
+            else if(/^bridge-[0-9]$/.test(id))go(+id.slice(-1),true);
           }
         });
       if(!engine)fallback();
@@ -123,13 +129,15 @@ window.makeTide = function(root,go,done,onFlat) {
       }
       const el=tags[i];
       el.classList.toggle('chosen',!!seat.chosen);
-      el.classList.toggle('hub',i===7);
+      el.classList.toggle('hub',i===hub());
       el.dataset.lit=!!seat.lit;
-      el.children[0].textContent=i===7?'✦':seat.icon;
+      el.children[0].textContent=i===hub()?'✦':seat.icon;
       el.children[1].textContent=seat.name;
       el.children[2].textContent=seat.count||'';
-      el.setAttribute('aria-label',i===7?'围炉夜话':seat.name+'的岛，'+seat.caption);
-      el.title=seat.caption;
+      el.setAttribute('aria-label',i===hub()?'围炉夜话':seat.name+'的岛，'+seat.caption);
+      el.title=seat.name+' · '+seat.caption;
+      el.dataset.order=i===hub()?'':String(i+1);
+      el.classList.toggle('longName',seat.name.length>=4);
       el.disabled=m.view==='flight';
       if(!seat.mark||m.inspect!=null)return;
       const v=seat.mark;
@@ -156,7 +164,7 @@ window.makeTide = function(root,go,done,onFlat) {
         engine.lock(m.locked);
         hover=null;engine.showKeepsakes(m.lands,m.inspect,m.focus);
         engine.focusNode(m.focus!=null?'m'+m.focus:m.fire?'hub':'');
-        for(let i=0;i<7;i++)engine.setClimate(i,m.lands[i].season,m.lands[i].sky);
+        for(let i=0;i<hub();i++)engine.setClimate(i,m.lands[i].season,m.lands[i].sky);
       }
       refreshPins(m);
       if(flat)projectFlat();
@@ -315,10 +323,10 @@ window.makeTide = function(root,go,done,onFlat) {
         }else if(['map','end'].includes(model.view)) {
           for(const [a,b] of model.links)stitch(points[a],points[b],t,.40);
         }
-        if(flat)birds(5,1,(t*.053)%1,t,false);
+        if(flat)birds(hub()>5?5:0,1,(t*.053)%1,t,false);
       }
     }
-    for(const [i,p] of points.entries())if(p&&i!==7)weather(p,model.lands[i].sky,t);
+    for(const [i,p] of points.entries())if(p&&i!==hub())weather(p,model.lands[i].sky,t);
     fly(ms,t);
   }
   function reset(){needHome=true;update(model)}

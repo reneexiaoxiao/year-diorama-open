@@ -55,6 +55,12 @@ try{
   const noOverflow=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
   const snap=async(p,file)=>{if(process.env.SHOT_DIR)await p.screenshot({path:join(process.env.SHOT_DIR,file+'.png'),fullPage:true})}
   await view(a);await noOverflow(host);await snap(host,'host')
+  const choose=async n=>{
+    await host.getByRole('button',{name:n+' 人',exact:true}).click()
+    await host.waitForFunction(n=>document.querySelectorAll('#seats button').length===n,n)
+    await noOverflow(host)
+  }
+  await choose(2);await choose(10);await snap(host,'ten');await choose(7)
   await host.click('#wifi');await host.locator('#addresses button').first().click()
   await host.locator('#code svg').waitFor()
   const url=(await post(a,'wifi',0)).href
@@ -110,6 +116,18 @@ try{
   await receive(reply,/已收下/);await receive(reply,/已经收过/)
   await receive(second,/已收下/)
   assert.deepEqual((await post(resumed,'status')).counts,[0,0,1,1,0,0,0])
+  await choose(10)
+  await host.locator('#seats button').last().click()
+  await host.click('#link')
+  await host.locator('#notice').filter({hasText:/复制/}).waitFor()
+  assert(await host.getByRole('button',{name:'9 人',exact:true}).isDisabled())
+  await phone.goto((await post(resumed,'invite',9)).href)
+  await phone.getByText(/第 10 座岛/).first().waitFor()
+  await noOverflow(phone)
+  const tenth=await make('小岛','我捡到了海风吹来的风铃。')
+  await receive(tenth,/已收下/)
+  assert.equal((await post(resumed,'status')).counts[9],1)
+  assert.deepEqual(sent,[])
   const table=await fetch(resumed.base+'/api/table',{headers:{Authorization:'Bearer '+resumed.host}}).then(r=>r.json())
   assert(!JSON.stringify(table).includes('天黑'))
   await phone.goto(letterPage);await phone.locator('#title').waitFor()

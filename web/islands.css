@@ -165,6 +165,9 @@ article>.close{position:absolute;right:14px;top:12px}
  #line .action{font-size:14px;padding:8px 12px;min-height:36px}
  #line>span,#line>strong{font-size:14px}
  .guessQ{display:none}
+ .land{max-width:21vw}
+ .land span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .land.longName::before{content:attr(data-order);color:inherit;font:600 12px Georgia}
  #chart{height:72%;top:6%}
  .land{font-size:12px;gap:3px;min-height:23px;padding:3px 7px}
  .land i{display:none}

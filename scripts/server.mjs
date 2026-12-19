@@ -14,15 +14,16 @@ function scene(title) {
   const at = [/海|风|船|水|浪|岛|港/,/灯|明|航/,/书|信|画|纸|邮/,/茶|家|饭|面包/,/车|站|路|票|旅/,/云|天|星|光|月|雾/,/花|树|果|春|园/].findIndex(re => re.test(title))
   return 'assets/islets/'+art[at<0?2:at]+'.webp'
 }
-function fresh(demo, aliases) {
+function fresh(demo, roster, players, managed) {
+  const aliases=roster.slice(0,players)
   const cards = Array.from({length:52}, (_,i) => {
     const [suitCode,suit,suitCn] = suits[Math.floor(i/13)]
     const rank = 'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[i%13]
     const story = demo && fables[i]
     return {cardNumber:i+1, suitCode, suit, suitCn, rank, redSuit:[1,3].includes(Math.floor(i/13)),
-      version:id(), revealed:false, ...(story ? {title:story[0],quote:story[1],owner:randomInt(1,7)} : {})}
+      version:id(), revealed:false, ...(story ? {title:story[0],quote:story[1],owner:randomInt(1,players)} : {})}
   })
-  return {edition:id(), host:id(), keys:aliases.map(id), aliases, cards}
+  return {edition:id(), host:id(), keys:aliases.map(id), aliases, cards, ...(managed?{roster,reserved:0}:{})}
 }
 function face({owner,quote,...c}) {
   return {...c, imageAsset:c.title && scene(c.title)}
@@ -43,13 +44,15 @@ files.set('/', 'web/index.html')
 const mime = {html:'text/html',js:'text/javascript',css:'text/css',webp:'image/webp'}
 const valid = (s,n) => typeof s==='string' && s.trim() && s.length<=n && !/[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]/u.test(s)
 
-export async function launch({demo=false, dir=join(root,'.local'), port=0, origin, aliases=names, control}={}) {
-  if (!Array.isArray(aliases)||aliases.length!==7||new Set(aliases).size!==7||
-    aliases.some(x=>!valid(x,6)||x!==x.trim()||/\s/u.test(x))) throw Error('请指定七个不同的岛名，每个 1–6 字，无空格')
+export async function launch({demo=false, dir=join(root,'.local'), port=0, origin, aliases=names.slice(0,7), players=aliases?.length, control}={}) {
+  if (!Number.isInteger(players)||players<2||players>names.length)throw Error('请选择 2–10 人')
+  if (!Array.isArray(aliases)||aliases.length<2||aliases.length>names.length||new Set(aliases).size!==aliases.length||
+    aliases.some(x=>!valid(x,6)||x!==x.trim()||/\s/u.test(x))) throw Error('请指定 2–10 个不同的岛名，每个 1–6 字，无空格')
+  const roster=list=>[...list,...names.filter(name=>!list.includes(name))].slice(0,names.length)
   if (origin && (new URL(origin).origin!==origin || !origin.startsWith('https://') || demo)) throw Error('仅正式模式接受 HTTPS origin，不含结尾斜线')
   const path=join(dir,'table.json')
   if (!demo) mkdirSync(dir,{recursive:true,mode:0o700})
-  let db=demo||!existsSync(path) ? fresh(demo,aliases) : JSON.parse(readFileSync(path,'utf8'))
+  let db=demo||!existsSync(path) ? fresh(demo,roster(aliases),players,!!control) : JSON.parse(readFileSync(path,'utf8'))
   function save(next) {
     if(!demo){
       const tmp=path+'.'+id()
@@ -61,6 +64,7 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
   if(!demo&&!existsSync(path)) save(db)
   if(control&&(demo||origin))throw Error('组局台只在本机开启')
   function submit({seat,title,quote,receipt},send){
+    if(!Number.isInteger(seat)||seat<0||seat>=db.keys.length)return send(400)
     if(!valid(title,12)||title.includes('\n')||!valid(quote,360))return send(400)
     if(receipt&&db.receipts?.includes(receipt))return send(409)
     const next=structuredClone(db)
@@ -98,7 +102,7 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       const key=req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1]
       const seat=(guest?guest.tokens:db.keys).indexOf(key), host=!guest&&key===db.host
       const manage=!!party&&!guest&&key===party.admin&&url.startsWith('/api/party/')
-      if(!manage&&!host && seat<0)return send(401)
+      if(!manage&&!host && (seat<0||seat>=db.keys.length))return send(401)
       if(req.method==='GET'){
         if(url==='/api/table' && host)return send(200,table(db,demo))
         if(url==='/api/me' && seat>=0)return send(200,{demo,tag:party?.tag,guest:!!guest, name:db.aliases[seat],cards:db.cards.filter(c=>c.owner===seat)
@@ -138,13 +142,28 @@ export async function launch({demo=false, dir=join(root,'.local'), port=0, origi
       return send(403)
     }catch{return send(500)}
   }
-  const party=control?invitations({...control,dir,aliases:db.aliases,host:db.host,keys:db.keys,receive:submit,read:()=>db,handle}):null
+  // A pre-selector archive can contain unreturned invitations for any of its seats.
+  function minimum(){
+    return Math.max(2,db.reserved??db.keys.length,...db.cards.map(c=>(c.owner??-1)+1))
+  }
+  function reserve(i){
+    if(i>=(db.reserved??db.keys.length))save({...db,reserved:i+1})
+  }
+  function resize(n){
+    if(n<minimum())return false
+    if(n===db.keys.length)return true
+    const list=db.roster??roster(db.aliases)
+    const keys=Array.from({length:n},(_,i)=>db.keys[i]??id())
+    save({...db,roster:list,aliases:list.slice(0,n),keys,reserved:db.reserved??db.keys.length})
+    return true
+  }
+  const party=control?invitations({...control,dir,host:db.host,capacity:names.length,minimum,reserve,resize,receive:submit,read:()=>db,handle}):null
   const server=http.createServer((req,res)=>handle(req,res))
   if(party)server.on('close',party.stop)
   let base
   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve))
   base=origin||'http://127.0.0.1:'+server.address().port
-  return {server,base,host:db.host,keys:db.keys,aliases:db.aliases,admin:party?.admin}
+  return {server,base,host:db.host,get keys(){return db.keys},get aliases(){return db.aliases},admin:party?.admin}
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const demo=process.argv.includes('--demo')

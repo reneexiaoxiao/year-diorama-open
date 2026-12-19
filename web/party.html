@@ -9,7 +9,11 @@
 <div id="gate" role="status">正在打开这场聚会…</div>
 <main hidden>
   <section class="guestbook">
-    <div class="title"><small>选择一座岛</small><h1>给朋友留座</h1></div>
+    <div class="title"><h1>给朋友留座</h1></div>
+    <div class="countLabel"><strong id="howMany">几个人一起玩？</strong><span>主持人写故事也算一位</span></div>
+    <div id="players" role="group" aria-labelledby="howMany" aria-describedby="limit"></div>
+    <p id="limit" role="status"></p>
+    <div class="countLabel"><strong>选一座岛发邀请</strong><span id="submitted"></span></div>
     <div id="seats" aria-label="选择朋友的岛"></div>
     <div class="bottom"><span id="total"></span><button id="refresh">刷新牌数</button></div>
     <p id="ranks"></p>

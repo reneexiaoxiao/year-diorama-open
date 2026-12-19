@@ -2998,7 +2998,7 @@
       [0x337753,0x7aae58,0xf37e8b,0xffb3c7], [0x115a4e,0x247a60,0x7aba45,0xd1b333],
       [0x9c3522,0xbc5126,0xee8830,0xfdc247], [0x154246,0x356970,0x72a6a4,0xc2e1de]
     ];
-    const baseSeasons = [0,1,3,2,3,0,2];
+    const baseSeasons = [0,1,3,2,3,0,2,1,2,0];
     function clockLight(next) {
       if (!gathering || !illuminants) return;
       hour = next;
@@ -3170,7 +3170,7 @@
       scene.add(worldGroup);
 
       const count = safeMembers.length;
-      const islandScale = count <= 3 ? 0.56 : count <= 5 ? 0.50 : count <= 7 ? 0.46 : 0.40;
+      const islandScale = gathering && count===2 ? .67 : count <= 3 ? 0.56 : count <= 5 ? 0.50 : count <= 7 ? 0.46 : 0.40;
       const effRx = ISLAND_RX * islandScale;
       const effRz = ISLAND_RZ * islandScale;
       const bridgeClearGap = count <= 4 ? 2.6 : 2.35;
@@ -3337,11 +3337,13 @@
       });
       const memberPosMap = new Map();
       safeMembers.forEach((mem, idx) => {
-        const ang = (count === 2 ? -.44 : -Math.PI * .5) + (idx / count) * Math.PI * 2;
+        const start = count === 2 ? (gathering ? Math.PI+.42 : -.44)
+          : -Math.PI/2 + (gathering && count%2===0 ? Math.PI/count : 0);
+        const ang = start + (idx / count) * Math.PI * 2;
         // Two open lanes on either side of the fire for the arriving cards.
-        const mx = Math.cos(ang) * (gathering ? 15.45 : ringR);
+        const mx = Math.cos(ang) * (gathering ? (count===2?13.6:15.45) : ringR);
         const mz = Math.sin(ang) * (gathering ? 11.45 : ringR);
-        const rotY = gathering ? [-.06, -.34, .14, .22, -.18, -.12, .32][idx] : -ang + Math.PI * 0.5;
+        const rotY = gathering ? [-.06, -.34, .14, .22, -.18, -.12, .32, -.23, .12, .28][idx] : -ang + Math.PI * 0.5;
         const coast = gathering && ((x,z) => {
           const a = Math.atan2(z/ISLAND_RZ,x/ISLAND_RX);
           return 1 - .047 * (1-Math.cos(4*a)) + .055*Math.sin(3*a+idx*3.2)
@@ -3363,10 +3365,10 @@
         const accent = accents[idx % accents.length];
         const islandPal = { ...pal, terracotta: accent };
         if (gathering) {
-          islandPal.meadowHi = [[.37,.64,.27],[.55,.74,.26],[.67,.67,.28],[.27,.62,.39],[.34,.55,.45],[.71,.53,.21],[.34,.68,.39]][idx];
+          islandPal.meadowHi = [[.37,.64,.27],[.55,.74,.26],[.67,.67,.28],[.27,.62,.39],[.34,.55,.45],[.71,.53,.21],[.34,.68,.39],[.32,.69,.52],[.71,.58,.25],[.45,.68,.32]][idx];
           islandPal.meadowLo = islandPal.meadowHi.map(c=>c*.52);
-          islandPal.cliffHex = [0xd29f72,0xdcb185,0xc28160,0xbc9575,0xaaa7a5,0xd09762,0xb39b80][idx];
-          islandPal.grassLipHex = [0x549260,0x85ad43,0xbaa44a,0x608860,0x448978,0xcb8931,0x6ba079][idx];
+          islandPal.cliffHex = [0xd29f72,0xdcb185,0xc28160,0xbc9575,0xaaa7a5,0xd09762,0xb39b80,0xb59568,0xd2916b,0xaea582][idx];
+          islandPal.grassLipHex = [0x549260,0x85ad43,0xbaa44a,0x608860,0x448978,0xcb8931,0x6ba079,0x388a80,0xd8a342,0x85ac57][idx];
         }
         const memberParts = { ...P, buildLushTree(kind, color, size) {
           const tree = P.buildLushTree(color % 3 === 0 ? "pine" : kind, color, size * (gathering ? 1.53 : 1.1));
@@ -3374,7 +3376,8 @@
             const garden = [[0x175d51,0x509865,0x8eb344,0xea7e3b],[0x358d5e,0x8bbf52,0xf28d86,0xf4bbbc],
               [0x52784d,0xe19028,0xf8bc36,0x9f512c],[0x104f47,0x39857b,0x7b9f44,0xdd5546],
               [0x19625e,0x1e656c,0x4d9180,0x6ca2aa],[0x873922,0xb43f2d,0xe27038,0xf5b136],
-              [0x176260,0x489365,0x8fa657,0xe6bb67]][idx];
+              [0x176260,0x489365,0x8fa657,0xe6bb67],[0x205e53,0x398879,0x99bd66,0xd7bd76],
+              [0x5a6532,0x95a148,0xcf572e,0xf3ae33],[0x347764,0x82ae58,0xe47991,0xf4c1a2]][idx];
             const leaf = (color*7+Math.floor(color/7))%4;
             tree.children[1].material = mat(garden[leaf]);
             tree.children[1].userData.leaf = leaf;
@@ -3389,7 +3392,8 @@
           coast, buildSquare: gathering?.square ? ()=>gathering.square(THREE,memberParts,mem.home,animators,()=>hour) : null,
           district: gathering ? [
             [6,15,7,8,1,10,9], [6,15,5,1,11,14,8], [6,13,8,11,1,10,9],
-            [2,15,14,8,1,14,0], [6,3,4,12,1,8,7], [6,15,3,0,1,14,9], [6,11,2,7,1,8,9]
+            [2,15,14,8,1,14,0], [6,3,4,12,1,8,7], [6,15,3,0,1,14,9], [6,11,2,7,1,8,9],
+            [6,15,5,11,1,8,0], [2,3,14,8,1,15,9], [6,3,4,7,1,10,8]
           ][mem.home] : null,
           townIcon: [5, 2, 1, 4, 0, 7, 3, 12, 17, 10][idx % 10],
           style: currentStyle,
@@ -3527,7 +3531,7 @@
       // Neighbor bridges keep their own destination IDs.
       const brPairs = currentBridges.length
         ? currentBridges
-        : safeMembers.map((m, i) => ({
+        : gathering && count===2 ? [] : safeMembers.map((m, i) => ({
             id: `bridge-${i}`,
             fromId: m.id,
             toId: safeMembers[(i + 1) % count].id
@@ -3667,7 +3671,7 @@
           if(!entry.stops)continue;
           entry.stops.forEach((stop,i)=>{
             const v = stop.getWorldPosition(new THREE.Vector3());
-            const height=[1.8,2.17,1.1,1.07,1.4,.82,1][Number(entry.key.slice(1))] || 1;
+            const height=[1.8,2.17,1.1,1.07,1.4,.82,1,1.17,.98,1.85][Number(entry.key.slice(1))] || 1;
             pts.push(v.x,v.y+(i===2?height:.34),v.z+.41);
           });
         }
